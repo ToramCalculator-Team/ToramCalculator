@@ -24,14 +24,26 @@ class GameSystemHost {
    * @returns 装载完成的结果
    */
   loadGame(create: GameSystemFactory, options: GameSystemLoadOptions): void;
+  
+  /**
+   * 启动游戏系统。
+   */
+  start(): void;
 
   /**
-   * 执行已接受的游戏系统运行操作。
-   *
-   * @param operation 启动、暂停、恢复、停止或单步操作
-   * @returns 执行结果
+   * 暂停游戏世界的逻辑时间。
    */
-  execute(operation: GameSystemOperation): Promise<void>;
+  pause(): void;
+
+  /**
+   * 恢复游戏世界的逻辑时间。
+   */
+  resume(): void;
+
+  /**
+   * 停止游戏系统。
+   */
+  stop(): void;
 
   /**
    * 添加观察者。
