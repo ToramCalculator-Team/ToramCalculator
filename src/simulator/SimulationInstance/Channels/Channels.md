@@ -4,7 +4,7 @@
 
 通道承载游戏输入与观察输出，定义同线程和跨线程实现都必须遵守的数据交接语义。
 
-1. 输入通道连接游戏控制器与游戏系统宿主。
+1. 输入通道由游戏系统宿主持有，宿主提供写入入口给 `GameInputController`，并提供读取端给 `GameSystem`。
 2. 观察通道由宿主管理，提供宿主写入、消费端读取的能力。
 3. 同线程与跨线程模式都使用宿主；通道实现分别采用普通内存、共享内存或消息传输。
 4. 观察通道按消费端声明动态创建和释放。
@@ -12,7 +12,7 @@
 ## 理想结构
 
 ```text
-GameController -> InputChannel -> GameSystemHost -> GameSystem
+GameInputController -> GameSystemHost -> InputChannel -> GameSystem
 GameSystemHost -> ObserverChannel -> GameRenderer / analysis consumer
 ```
 

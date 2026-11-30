@@ -1,26 +1,21 @@
 import type {
+	GameInputChannel,
 	ObserverDeclaration,
 	ObserverHandle,
 	ObserverRegistration,
 	ObserverRuntimeFactory,
 } from "../Channels/Channels";
-import type {
-	GameInputReader,
-	GameState,
-	GameSystem,
-	GameSystemFactory,
-	GameSystemOperation,
-} from "./GameSystem/GameSystem";
+import type { GameState, GameSystem, GameSystemFactory, GameSystemOperation } from "./GameSystem/GameSystem";
 import { PausableHostClock } from "./GameSystem/PausableHostClock";
 
 /** 游戏系统宿主的构造依赖。 */
 export interface GameSystemHostOptions {
+	input: GameInputChannel;
 	observers: ObserverRuntimeFactory;
 }
 
 /** 游戏系统装载参数。 */
 export interface GameSystemLoadOptions {
-	input: GameInputReader;
 	initialState?: GameState;
 }
 
@@ -40,8 +35,8 @@ export class GameSystemHost {
 	/** 当前游戏系统。 */
 	private gameSystem: GameSystem | null = null;
 
-	/** 当前输入读取端。 */
-	private input: GameInputReader | null = null;
+	/** 宿主持有的游戏输入通道。 */
+	private readonly input: GameInputChannel;
 
 	/** 已创建的观察者。 */
 	private readonly observers = new Map<number, ObserverHandle>();
@@ -50,6 +45,7 @@ export class GameSystemHost {
 
 	constructor(options: GameSystemHostOptions) {
 		this.clock = new PausableHostClock();
+		this.input = options.input;
 		this.observersFactory = options.observers;
 	}
 
@@ -57,18 +53,27 @@ export class GameSystemHost {
 	 * 构造并装载游戏系统。
 	 *
 	 * @param create 游戏实现提供的游戏系统工厂
-	 * @param options 输入读取端和可选初始状态
+	 * @param options 可选初始状态
 	 */
 	loadGame(create: GameSystemFactory, options: GameSystemLoadOptions): void {
 		if (this.gameSystem) {
 			throw new Error("游戏系统已经装载。");
 		}
-		this.input = options.input;
 		this.gameSystem = create({
 			clock: this.clock,
-			input: options.input,
+			input: this.input,
 			initialState: options.initialState,
 		});
+	}
+
+	/**
+	 * 接收游戏输入并写入宿主持有的输入通道。
+	 *
+	 * @param input 用户输入或游戏指令
+	 */
+	submitInput(input: unknown): void {
+		this.assertLoaded();
+		this.input.write(input);
 	}
 
 	/**
@@ -153,12 +158,12 @@ export class GameSystemHost {
 		this.observers.clear();
 		await Promise.all(observers.map((observer) => observer.close()));
 		this.gameSystem = null;
-		this.input = null;
+		await this.input.close();
 		this.clock.dispose();
 	}
 
 	private assertLoaded(): void {
-		if (!this.gameSystem || !this.input) {
+		if (!this.gameSystem) {
 			throw new Error("游戏系统尚未装载。");
 		}
 	}

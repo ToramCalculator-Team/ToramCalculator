@@ -8,7 +8,7 @@
 SimulationService
 └─ SimulationInstance
    ├─ LifecycleController
-   ├─ GameController
+   ├─ GameInputController
    ├─ GameSystemHost
    │  └─ GameSystem
    └─ GameRenderer
@@ -23,7 +23,7 @@ SimulationService
 ### 2. 四个模块各有明确职责
 
 - 生命周期控制器验证运行状态转换并协调执行端操作。
-- 游戏控制器写入游戏输入通道。
+- 游戏输入控制器接收用户输入并提交给宿主；宿主持有输入通道并将输入提供给游戏系统。
 - 游戏系统宿主提供逻辑时钟、输入输出接入并管理观察者；宿主持有并驱动游戏系统，游戏系统维护并推进游戏世界状态。
 - 游戏渲染器按声明读取观察输出并呈现。
 

@@ -1,13 +1,13 @@
 import type { ObserverDeclaration, ObserverHandle } from "./Channels/Channels";
-import type { GameController } from "./GameController/GameController";
+import type { GameInputController } from "./GameInputController/GameInputController";
 import type { GameRenderer } from "./GameRenderer/GameRenderer";
 import type { GameSystemHost } from "./GameSystemHost/GameSystemHost";
-import type { GameSystemLifecycleController } from "./LifecycleController/GameSystemLifecycleController";
+import type { GameSystemLifecycleController } from "./GameSystemLifecycleController/GameSystemLifecycleController";
 
 /** 一次模拟实例的四个直接组成模块。 */
 export interface SimulationInstanceParts {
 	lifecycle: GameSystemLifecycleController;
-	controller: GameController;
+	controller: GameInputController;
 	system: GameSystemHost;
 	renderer: GameRenderer;
 }
@@ -60,7 +60,7 @@ export class SimulationInstance {
 	 */
 	submitInput(input: unknown): void {
 		this.assertActive();
-		this.parts.controller.submit(input);
+		this.parts.controller.receive(input);
 	}
 
 	/**
@@ -84,7 +84,7 @@ export class SimulationInstance {
 		this.disposed = true;
 		await this.parts.lifecycle.dispose();
 		const results = await Promise.allSettled([
-			this.parts.controller.dispose(),
+			Promise.resolve(this.parts.controller.dispose()),
 			this.parts.system.dispose(),
 			this.parts.renderer.dispose(),
 		]);

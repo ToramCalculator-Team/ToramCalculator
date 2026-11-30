@@ -7,7 +7,7 @@ export interface SimulationInstanceFactory {
 	 * 创建一次模拟实例所需的四个组成模块。
 	 *
 	 * @param instanceId 新实例标识
-	 * @returns 生命周期控制器、游戏控制器、游戏系统执行端和渲染器
+	 * @returns 生命周期控制器、游戏输入控制器、游戏系统宿主和渲染器
 	 */
 	create(instanceId: string): Promise<SimulationInstanceParts>;
 }
