@@ -33,6 +33,7 @@ export class InputSampler<TState, TCommand> extends Reactor {
 	/** 连续量出口：只在采样到新发布的那个 tag 上有值。 */
 	readonly stateOut = new OutPort<TState>(this);
 
+	// TODO: InputSampler.md 的理想结构里补上 commandOut，并实现文档中的 setSource 与检查点
 	/** 离散命令出口：每个微步一条。 */
 	readonly commandOut = new OutPort<TCommand>(this);
 

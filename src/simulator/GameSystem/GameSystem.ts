@@ -87,11 +87,11 @@ export interface GameSystem {
 	initialize(): void;
 
 	/**
-	 * 获取当前已完成的逻辑时刻。
+	 * 获取上一项已完成逻辑工作的时刻。
 	 *
-	 * @returns 当前逻辑时刻
+	 * @returns 上一项工作时刻；尚未推进时为起始时刻
 	 */
-	getCurrentTime(): GameTime;
+	getLastWorkTime(): GameTime;
 
 	/**
 	 * 获取下一项逻辑工作的时刻。
@@ -100,7 +100,7 @@ export interface GameSystem {
 	 *
 	 * @returns 下一项工作时刻；没有已排定工作时返回 null
 	 */
-	getNextTime(): GameTime | null;
+	getNextWorkTime(): GameTime | null;
 
 	/**
 	 * 注册一项逻辑工作完成后的通知。

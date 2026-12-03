@@ -115,12 +115,12 @@ describe("ToramGameSystem", () => {
 		clock.resume();
 
 		realTime.advanceTo(40);
-		expect(probed.getCurrentTime().timeMs).toBe(32);
+		expect(probed.getLastWorkTime().timeMs).toBe(32);
 		expect(probed.probe.states).toEqual([]);
 
 		published = { sequence: 1, state: { direction: "north" }, commands: ["skill-a", "skill-b"] };
 		realTime.advanceTo(50);
-		expect(probed.getCurrentTime().timeMs).toBe(48);
+		expect(probed.getLastWorkTime().timeMs).toBe(48);
 		expect(probed.probe.states).toEqual([{ direction: "north" }]);
 		expect(probed.probe.commands).toEqual([
 			{ value: "skill-a", cursor: 1 },
@@ -132,12 +132,12 @@ describe("ToramGameSystem", () => {
 		expect(probed.probe.commands).toHaveLength(2);
 
 		clock.pause();
-		const pausedAt = probed.getCurrentTime().timeMs;
+		const pausedAt = probed.getLastWorkTime().timeMs;
 		realTime.advanceTo(300);
-		expect(probed.getCurrentTime().timeMs).toBe(pausedAt);
+		expect(probed.getLastWorkTime().timeMs).toBe(pausedAt);
 
-		clock.advanceTo(probed.getNextTime()?.timeMs ?? 0);
-		expect(probed.getCurrentTime().timeMs).toBe(pausedAt + 16);
+		clock.advanceTo(probed.getNextWorkTime()?.timeMs ?? 0);
+		expect(probed.getLastWorkTime().timeMs).toBe(pausedAt + 16);
 	});
 
 	it("连续：不接时钟，自行推进", async () => {

@@ -121,7 +121,6 @@ export class GameSystemLifecycleController {
 		if (this.pending) {
 			throw new Error("上一条游戏系统运行命令尚未完成。");
 		}
-		const operation = this.operations[command];
 		const snapshot = this.actor.getSnapshot();
 		if (!snapshot.can({ type: command })) {
 			throw new Error(`游戏系统状态 ${String(snapshot.value)} 不接受命令 ${command}。`);
@@ -129,7 +128,7 @@ export class GameSystemLifecycleController {
 
 		this.pending = true;
 		try {
-			await operation();
+			await this.operations[command]();
 			if (this.disposed) return;
 			this.actor.send({ type: command });
 		} finally {

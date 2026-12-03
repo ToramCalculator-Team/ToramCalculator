@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { computeMemberFormation, type FormationTeam } from "./memberFormation";
+import {
+	computeMemberFormation,
+	type FormationTeam,
+} from "../../../../../game/toramOnline/World/actors/Member/memberFormation";
 
 // 唯一 id 队伍工厂：给定前缀与成员数，生成不重名成员。
 const teamN = (prefix: string, count: number): FormationTeam => ({

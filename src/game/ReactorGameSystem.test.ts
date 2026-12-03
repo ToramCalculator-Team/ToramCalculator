@@ -104,7 +104,7 @@ class MicrostepSystem extends ReactorGameSystem {
 	constructor(private readonly hostClock: HostClock) {
 		super({ mode: "FixedStep", clock: hostClock });
 		const record = (name: string): void => {
-			this.log.push({ name, logicalMs: this.getCurrentTime().timeMs, clockMs: this.hostClock.nowMs() });
+			this.log.push({ name, logicalMs: this.getLastWorkTime().timeMs, clockMs: this.hostClock.nowMs() });
 		};
 		this.addReaction([this.first], [this.schedulable(this.follow)], function (this, follow) {
 			record("first");
@@ -144,7 +144,7 @@ describe("ReactorGameSystem", () => {
 		realTime.advanceTo(100);
 
 		expect(microsteps.log.map((entry) => entry.name)).toEqual(["first", "follow"]);
-		expect(system.getCurrentTime().timeMs).toBe(100);
+		expect(system.getLastWorkTime().timeMs).toBe(100);
 		expect(advances.at(-1)).toBe(100);
 
 		realTime.advanceTo(500);
@@ -195,16 +195,16 @@ describe("ReactorGameSystem", () => {
 		realTime.advanceTo(30);
 		await reached;
 
-		expect(first.getCurrentTime().timeMs).toBe(30);
-		expect(second.getCurrentTime().timeMs).toBe(30);
-		expect(doubled.getCurrentTime().timeMs).toBe(60);
-		expect(continuous.getCurrentTime().timeMs).toBe(1000);
+		expect(first.getLastWorkTime().timeMs).toBe(30);
+		expect(second.getLastWorkTime().timeMs).toBe(30);
+		expect(doubled.getLastWorkTime().timeMs).toBe(60);
+		expect(continuous.getLastWorkTime().timeMs).toBe(1000);
 
 		other.pause();
 		realTime.advanceTo(60);
 
-		expect(first.getCurrentTime().timeMs).toBe(60);
-		expect(doubled.getCurrentTime().timeMs).toBe(60);
+		expect(first.getLastWorkTime().timeMs).toBe(60);
+		expect(doubled.getLastWorkTime().timeMs).toBe(60);
 	});
 
 	it("连续推进不等待时间，逻辑时刻从 0 起算，释放后停止", async () => {

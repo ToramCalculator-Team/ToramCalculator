@@ -93,7 +93,8 @@ export interface GameSystemHostOptions {
  * 运行状态由生命周期管理持有；这里只执行命令，不判断状态。执行位置在创建时确定一次。
  */
 export class GameSystemHost {
-	private readonly clock: HostClock;
+	/** 逻辑时钟：随游戏系统装载而创建，每次启动都从逻辑时刻 0 开始。 */
+	private clock: HostClock | undefined;
 
 	private readonly game: GameImplementation;
 
@@ -107,9 +108,8 @@ export class GameSystemHost {
 
 	private disposed = false;
 
-	private constructor(game: GameImplementation, clock: HostClock, inputBuffer: SharedArrayBuffer) {
+	private constructor(game: GameImplementation, inputBuffer: SharedArrayBuffer) {
 		this.game = game;
-		this.clock = clock;
 		this.inputBuffer = inputBuffer;
 	}
 
@@ -122,9 +122,10 @@ export class GameSystemHost {
 	 */
 	static async create(options: GameSystemHostOptions): Promise<GameSystemHost> {
 		if (options.execution === "second-thread") {
+			// TODO: 接入第二线程执行端
 			throw new Error("第二线程执行端尚未接入。");
 		}
-		return new GameSystemHost(options.game, new HostClock(), options.input);
+		return new GameSystemHost(options.game, options.input);
 	}
 
 	/**
@@ -138,16 +139,19 @@ export class GameSystemHost {
 		if (this.gameSystem !== undefined) {
 			throw new Error("游戏系统已装载；先停止再启动。");
 		}
+		// TODO: 多方案对比：按方案列表装载多个游戏系统，共用这一份时钟与输入缓冲
+		const clock = new HostClock();
 		const input = this.game.createInputReader(this.inputBuffer);
 		const gameSystem = this.game.createGameSystem({
 			mode: "FixedStep",
-			clock: this.clock,
+			clock,
 			input,
 			initialState: this.game.initialState,
 		});
 		gameSystem.initialize();
 		this.gameSystem = gameSystem;
-		this.clock.resume();
+		this.clock = clock;
+		clock.resume();
 	}
 
 	/**
@@ -158,8 +162,7 @@ export class GameSystemHost {
 	 */
 	async pause(): Promise<void> {
 		this.assertActive();
-		this.requireGameSystem();
-		this.clock.pause();
+		this.requireClock().pause();
 	}
 
 	/**
@@ -170,8 +173,7 @@ export class GameSystemHost {
 	 */
 	async resume(): Promise<void> {
 		this.assertActive();
-		this.requireGameSystem();
-		this.clock.resume();
+		this.requireClock().resume();
 	}
 
 	/**
@@ -183,14 +185,7 @@ export class GameSystemHost {
 	 */
 	async stop(): Promise<void> {
 		this.assertActive();
-		if (this.gameSystem === undefined) {
-			return;
-		}
-		this.clock.pause();
-		await this.closeObservers();
-		const gameSystem = this.gameSystem;
-		this.gameSystem = undefined;
-		gameSystem.dispose();
+		await this.unload();
 	}
 
 	/**
@@ -231,12 +226,28 @@ export class GameSystemHost {
 	async dispose(): Promise<void> {
 		if (this.disposed) return;
 		this.disposed = true;
-		this.clock.pause();
-		await this.closeObservers();
-		const gameSystem = this.gameSystem;
+		await this.unload();
+	}
+
+	/** 停住并释放时钟，关闭观察者，卸载游戏系统。 */
+	private async unload(): Promise<void> {
+		const { clock, gameSystem } = this;
+		this.clock = undefined;
 		this.gameSystem = undefined;
-		gameSystem?.dispose();
-		this.clock.dispose();
+		clock?.pause();
+		try {
+			await this.closeObservers();
+		} finally {
+			gameSystem?.dispose();
+			clock?.dispose();
+		}
+	}
+
+	private requireClock(): HostClock {
+		if (this.clock === undefined) {
+			throw new Error("游戏系统未装载；先启动。");
+		}
+		return this.clock;
 	}
 
 	private requireGameSystem(): GameSystem {
