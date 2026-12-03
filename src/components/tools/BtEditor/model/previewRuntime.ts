@@ -10,7 +10,6 @@ import type {
 	EffectBtManagerEnv,
 } from "~/engine/core/World/Entity/Member/EffectBehavior/types";
 import type { MemberRuntime, MemberRuntimeServices } from "~/engine/core/World/Entity/Member/types";
-import { DefaultMobLocomotionProfile, PlayerLocomotionProfile } from "~/game/locomotion";
 import { createMobControlBehaviorBindings } from "~/game/toramOnline/entity/Mob/ControlBehavior/Bindings";
 import { createMobEffectBindings } from "~/game/toramOnline/entity/Mob/EffectBehavior/Bindings";
 import type { MobAttrKey } from "~/game/toramOnline/entity/Mob/Mob";
@@ -19,6 +18,7 @@ import { createPlayerControlBehaviorBindings } from "~/game/toramOnline/entity/P
 import { createPlayerEffectBindings } from "~/game/toramOnline/entity/Player/EffectBehavior/Bindings";
 import type { PlayerAttrKey } from "~/game/toramOnline/entity/Player/PlayerAttrSchema";
 import type { PlayerRuntime } from "~/game/toramOnline/entity/Player/types";
+import { DefaultMobLocomotionProfile, PlayerLocomotionProfile } from "~/game/toramOnline/locomotion";
 import { BehaviourTree, type BehaviourTreeOptions, State } from "~/lib/mistreevous";
 import type { Agent } from "~/lib/mistreevous/Agent";
 import type {

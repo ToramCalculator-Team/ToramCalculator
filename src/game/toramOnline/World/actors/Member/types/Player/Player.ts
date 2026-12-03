@@ -1,5 +1,5 @@
 import type { MemberBTTree } from "@db/schema/jsons";
-import { PlayerLocomotionProfile } from "~/game/locomotion";
+import { PlayerLocomotionProfile } from "~/game/toramOnline/locomotion";
 import { createLogger } from "~/lib/logger";
 import type { WorldCharacter, WorldMember } from "../../../ScenarioSchema";
 import { AttributeContainer } from "../../AttributeContainer/AttributeContainer";

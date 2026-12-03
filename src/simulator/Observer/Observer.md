@@ -38,6 +38,8 @@ interface Observer {
 
 观察者读取状态与事件，不写入，不安排推进。同一方案记录与不记录两次运行，状态逐时刻一致。接入与移除都不改变模拟结果。
 
+终止观察者结束运行，但不改变已经发生的轨迹：终止时刻之前的每一步与不终止时逐时刻一致，它只决定运行走到哪里为止。
+
 ### 2. 一个观察者一个输出
 
 每个观察者持有自己的输出缓冲与读游标，读取节奏互不牵连：慢的一方不会拖累快的，选择不同的消费端也不会互相覆写。状态采集器只保留最新样本，可覆盖；事件采集器逐条可见，容量在创建时定死，不足时显形失败。
@@ -58,9 +60,11 @@ interface Observer {
 
 ```text
 Observer/
-├─ Observer.md              本文件：职责、公共契约与分类
-├─ OutputCollector.md       状态采集器
-├─ EventOutputFilter.md     事件采集器
-├─ Recorder.md              记录器
-└─ TerminationObserver.md   终止观察者
+├─ Observer.md            本文件：职责、分类与公共约定
+├─ StateCollector.md      状态采集器
+├─ EventCollector.md      事件采集器
+├─ Recorder.md            记录器
+└─ TerminationObserver.md 终止观察者
 ```
+
+记录器与终止观察者只在批量模拟中创建，但依赖的是游戏系统的工作边界通知，与消费端形态无关，因此和采集器同址；批量模拟只负责装配与推进。

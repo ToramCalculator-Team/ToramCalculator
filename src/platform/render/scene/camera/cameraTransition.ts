@@ -6,7 +6,7 @@
  * 只服务 SceneRuntime 自身的 realtime 进出过渡，不接受 AUI 装备状态直接驱动。
  */
 
-import { PlayerBodyProfile } from "~/game/locomotion";
+import { PlayerBodyProfile } from "~/game/toramOnline/locomotion";
 import type { ArcRotateCamera, Scene } from "~/platform/render/babylon/runtime";
 import { Animation, CubicEase, EasingFunction, Vector3 } from "~/platform/render/babylon/runtime";
 import { store } from "~/store";

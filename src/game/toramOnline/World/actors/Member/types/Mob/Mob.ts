@@ -1,5 +1,5 @@
 import type { MemberBTTree } from "@db/schema/jsons";
-import { DefaultMobLocomotionProfile } from "~/game/locomotion";
+import { DefaultMobLocomotionProfile } from "~/game/toramOnline/locomotion";
 import type { WorldMember } from "../../../ScenarioSchema";
 import { AttributeContainer } from "../../AttributeContainer/AttributeContainer";
 import { mergeSchema, type SlotDeclaration } from "../../AttributeContainer/SchemaMerge";

@@ -1,4 +1,4 @@
-import { PlayerBodyProfile } from "~/game/locomotion";
+import { PlayerBodyProfile } from "~/game/toramOnline/locomotion";
 import type { Scene } from "~/platform/render/babylon/runtime";
 import { type ArcRotateCamera, Vector3 } from "~/platform/render/babylon/runtime";
 import type { createRendererController } from "../RendererController";

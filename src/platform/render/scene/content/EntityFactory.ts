@@ -4,7 +4,7 @@
  * 负责创建不同类型的实体（角色、球体等）并管理GLB模型缓存。从 RendererController 拆出。
  */
 
-import { PlayerBodyProfile } from "~/game/locomotion";
+import { PlayerBodyProfile } from "~/game/toramOnline/locomotion";
 import { createLogger } from "~/lib/logger";
 import type { AbstractMesh, AnimationGroup, Scene } from "~/platform/render/babylon/runtime";
 import {

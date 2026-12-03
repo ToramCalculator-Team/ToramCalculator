@@ -1,5 +1,5 @@
 import type { TimeValue } from "~/lib/Reactor/core/time";
-import type { ClockPort } from "./HostClock";
+import type { ClockPort } from "../simulator/InteractiveSimulation/GameSystemHost/HostClock/HostClock";
 
 /**
  * 运行库内部 `Alarm` 的宿主时钟实现。

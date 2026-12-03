@@ -5,7 +5,7 @@
  * 避免命令处理、实体运行时和渲染同步分别维护当前动画。
  */
 
-import { PlayerLocomotionProfile } from "~/game/locomotion";
+import { PlayerLocomotionProfile } from "~/game/toramOnline/locomotion";
 import { createLogger } from "~/lib/logger";
 import { AnimationGroup, type Scene } from "~/platform/render/babylon/runtime";
 import type { StateAnimationEntry, StatePlayMode } from "../contracts/worldResource";
