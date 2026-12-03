@@ -2,50 +2,54 @@
 
 ## 模块职责
 
-ReactorGameSystem 是 [GameSystem](../../simulator/GameSystem/GameSystem.md) 的 Reactor 实现。它把网络装配、输入采样与状态发布映射到运行库的 tag 与微步上。
+ReactorGameSystem 是 [GameSystem](../simulator/GameSystem/GameSystem.md) 的 Reactor 实现，供具体游戏继承。子类在构造函数中建立反应器网络并提供统一状态对象。
 
-1. **网络根**：作为 `App` 的子类，持有游戏层构建的反应器网络。
-2. **输入采样**：持有输入采样器，把输入通道接到网络。
-3. **状态对象**：维护统一状态对象，每一项逻辑工作完成后更新。
-4. **时刻映射**：把运行库的 tag 映射为逻辑时刻，报告当前时刻与下一项工作时刻。
-5. **工作边界通知**：在 tag 完成时通知订阅者。
+1. **推进方式**：按构造参数选择由宿主时钟驱动或自行连续推进。
+2. **时刻映射**：把运行库的 tag 映射为逻辑时刻，报告当前时刻与下一项工作时刻。
+3. **工作边界通知**：一个逻辑时刻的全部微步完成后通知订阅者。
+4. **时间源安装**：把自己的物理时间源与唤醒源换成构造时给定的来源。
 
 ## 理想结构
 
 ```typescript
+type ReactorTiming = { mode: "FixedStep"; clock: ClockPort } | { mode: "Continuous" };
+
 abstract class ReactorGameSystem extends App implements GameSystem {
-  /** 网络根：子类构建的反应器网络。 */
-  protected root!: Reactor;
+  constructor(timing: ReactorTiming, executionTimeout?: TimeValue);
 
-  /** 输入采样器：网络内的源反应器。 */
-  protected inputSampler!: InputSampler;
+  /** 统一状态对象，由子类提供。 */
+  abstract readonly state: GameState;
 
-  /** 宿主时钟：构造时安装为物理时间源与唤醒源。 */
-  protected readonly clock: HostClock;
-
-  /** 统一状态对象。 */
-  public abstract readonly state: GameState;
+  initialize(): void;
+  getCurrentTime(): GameTime;
+  getNextTime(): GameTime | null;
+  onAdvance(listener: (time: GameTime) => void): () => void;
+  dispose(): void;
 }
 ```
 
+统一状态对象用 [ObservableState](./ObservableState.ts) 构造：每个字段路径对应一个读取函数，读取时直接取反应器自己持有的值，不保存副本。
+
 ## 关键设计决策
 
-### 1. 宿主时钟是唯一物理时间源
+### 1. 推进方式在构造时确定
 
-构造时把运行库的物理时间源与唤醒源都换到宿主时钟上：`setClock` 接管时间门、起始时刻与截止期，`Alarm` 由 [HostClockAlarm](../simulator/InteractiveSimulation/GameSystemHost/HostClock/HostClockAlarm.ts) 转交宿主时钟安排与取消。运行库内不出现真实定时器。
+`FixedStep`：物理时间源与唤醒源都换到宿主时钟上，`Alarm` 由 [HostClockAlarm](./HostClockAlarm.ts) 转交时钟安排与取消，立即唤醒也经时钟投递。系统只被时钟的唤醒驱动，时钟暂停即停住，单步由拨钟完成。
 
-### 2. 启停由时钟决定，系统不提供启停控制
+`Continuous`：不接时钟，以运行库的快速模式运行，不等待时间。系统在一次任务内连续完成多项逻辑工作，时间预算用完后让出事件循环再继续，直到没有工作或被释放。物理时间源固定为零点，逻辑时刻因此与 `FixedStep` 下一样从 0 起算。
 
-系统的推进只由宿主时钟投递的唤醒驱动：时钟暂停时没有唤醒，逻辑时间不前进；时钟恢复时按剩余时间继续。因此系统自身没有启动、暂停、恢复、停止的方法，这些都由时钟承担。`initialize` 只做一次装配并开始接受唤醒投递，`dispose` 只解除宿主时钟的安装与等待。
+### 2. 系统不提供启停与推进入口
 
-### 3. 同一线程只有一个持有者
+`initialize` 完成装配并开始接受调度，`dispose` 释放资源并停止后续推进。暂停、恢复、倍速、单步都由宿主时钟承担；连续推进只能通过释放结束。
 
-宿主时钟是进程内唯一的物理时间源。同一线程存在第二个活动的 ReactorGameSystem 时构造直接抛错，销毁时解除持有并恢复运行库时钟。多个游戏系统共享时钟的前提是它们同处一个宿主，由宿主统一驱动。
+### 3. 一个逻辑时刻在一次任务内完成
 
-### 4. 逻辑时刻由 tag 与微步给出
+每次唤醒之后，系统同步执行当前时刻剩余的全部微步，只处理与当前时刻相同的工作。外部读取因此只会看到时刻之间的状态；工作边界通知在每个时刻发出一次。之后的时刻仍按时间门等待，逻辑时间不会超前于时钟。
 
-`timeMs` 取自 tag 的时间，`cursor` 取微步序号。同一逻辑时刻内的先后由 `cursor` 表达，观察者与记录器都按这个顺序键解释数据。
+### 4. 时间源属于系统自己
 
-### 5. 工作边界在 tag 完成时通知
+每个系统持有自己的物理时间源：`FixedStep` 下是构造时传入的宿主时钟，`Continuous` 下是零点。同一宿主内的系统时间一致，由宿主把同一个时钟交给它构造的每个系统来保证；不同宿主的系统、两种推进方式的系统可以在同一线程并存，互不影响。
 
-`App` 只在当前逻辑时间没有后续微步时调用 `_tagComplete`，这里才对订阅者发通知。因此订阅者读到的是同一时刻全部微步结算后的状态，不会读到上游已处理、下游未处理的中间态。
+### 5. 起始时刻没有工作边界通知
+
+运行库在启动时执行起始时刻的反应，随后直接进入下一项工作，起始时刻不产生通知。需要初始状态的订阅者在 `initialize` 之后读取一次。

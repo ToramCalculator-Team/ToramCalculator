@@ -1,6 +1,6 @@
 import { TaggedEvent } from "./event";
 import type { Reactor } from "./reactor";
-import { getCurrentPhysicalTime, Origin, Tag, TimeUnit, TimeValue } from "./time";
+import { Origin, Tag, TimeUnit, TimeValue } from "./time";
 import { ScheduledTrigger, type TriggerManager } from "./trigger";
 import type { Absent, Read, Sched } from "./types";
 import { Log } from "./util";
@@ -72,7 +72,7 @@ export class Action<T> extends ScheduledTrigger<T> implements Read<T> {
 			tag = tag.getLaterTag(delay);
 
 			if (this.action.origin === Origin.physical) {
-				tag = new Tag(getCurrentPhysicalTime(), 0).getLaterTag(delay);
+				tag = new Tag(this.action.runtime.util.getCurrentPhysicalTime(), 0).getLaterTag(delay);
 			} else if (this.action instanceof FederatePortAction) {
 				if (intendedTag === undefined) {
 					throw new Error("No intended tag given while attempting to schedule an event coming from another federate.");

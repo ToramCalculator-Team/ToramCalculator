@@ -1,4 +1,4 @@
-import type { GameInputReader, GameState, GameSystem, GameSystemEnvironment } from "./GameSystem/GameSystem";
+import type { GameInputReader, GameState, GameSystem, GameSystemEnvironment } from "~/simulator/GameSystem/GameSystem";
 import { HostClock } from "./HostClock/HostClock";
 
 /** 宿主的执行位置。 */
@@ -9,6 +9,8 @@ export interface StateObserverDeclaration {
 	kind: "state";
 	/** 消费端选择的数据字段。 */
 	selection: readonly string[];
+	/** 采样周期，单位毫秒；真实时间，不随倍速变化。 */
+	samplePeriodMs: number;
 }
 
 /** 事件观察声明。 */
@@ -137,12 +139,14 @@ export class GameSystemHost {
 			throw new Error("游戏系统已装载；先停止再启动。");
 		}
 		const input = this.game.createInputReader(this.inputBuffer);
-		this.gameSystem = this.game.createGameSystem({
+		const gameSystem = this.game.createGameSystem({
 			mode: "FixedStep",
 			clock: this.clock,
 			input,
 			initialState: this.game.initialState,
 		});
+		gameSystem.initialize();
+		this.gameSystem = gameSystem;
 		this.clock.resume();
 	}
 

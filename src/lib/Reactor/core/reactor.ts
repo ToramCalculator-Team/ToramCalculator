@@ -17,7 +17,7 @@ import { MultiPort } from "./multiport";
 import { ConnectablePort, InPort, IOPort, OutPort, Port, WritableMultiPort, WritablePort } from "./port";
 import { PrioritySet } from "./queue";
 import { Mutation, type Priority, Procedure, Reaction } from "./reaction";
-import { Alarm, getCurrentPhysicalTime, Origin, Tag, TimeValue } from "./time";
+import { Alarm, type Clock, getCurrentPhysicalTime, Origin, Tag, TimeValue } from "./time";
 import { ScheduledTrigger, Trigger, type TriggerManager } from "./trigger";
 import type { Absent, ArgList, Read, Sched, Variable, Write } from "./types";
 import { Log } from "./util";
@@ -1799,6 +1799,14 @@ export interface AppCheckpoint {
 export class App extends Reactor {
 	readonly _alarm = new Alarm();
 
+	/**
+	 * 物理时间源。
+	 *
+	 * 时间门、起始时刻、闹钟延迟与物理动作的标签都读它。默认读取全局时间源；
+	 * 子类替换后，同一线程内的多个 App 可以各用各的时间源。
+	 */
+	protected _clock: Clock = { now: getCurrentPhysicalTime };
+
 	protected _errored = false;
 
 	protected _errorMessage?: string;
@@ -1880,7 +1888,7 @@ export class App extends Reactor {
 		}
 
 		public getCurrentPhysicalTime(): TimeValue {
-			return getCurrentPhysicalTime();
+			return this.app._clock.now();
 		}
 
 		public getStartTag(): Tag {
@@ -1896,7 +1904,7 @@ export class App extends Reactor {
 		}
 
 		public getElapsedPhysicalTime(): TimeValue {
-			return getCurrentPhysicalTime().subtract(this.app._startOfExecution);
+			return this.app._clock.now().subtract(this.app._startOfExecution);
 		}
 
 		public sendRTIMessage<T>(data: T, destFederateID: number, destPortID: number): void {
@@ -2552,7 +2560,7 @@ export class App extends Reactor {
 	 * 直到下一个标签的时间和微步均不同。此时设置闹钟，在下一个时间唤醒运行时。
 	 * 定时器实现使用零延迟计时器展开调用栈；当计算落后于物理时间时，这可以阻止 I/O 发生。只有计算追上后，才将控制权完全交还给 JS 事件循环，避免系统被外部刺激压垮。
 	 */
-	private _next(): void {
+	protected _next(): void {
 		let nextEvent = this._eventQ.peek();
 		if (nextEvent != null || !this._isDone) {
 			if (nextEvent != null && this._isDone) {
@@ -2573,7 +2581,7 @@ export class App extends Reactor {
 				// the JS event loop.
 				// 若尚未到处理下一个事件的时间，则为其设置定时器（除非启用了 `fast`），并将控制权交还给 JS 事件循环。
 				// 手动推进时同样不等物理时间：推进由调用方驱动，逻辑时间先于物理时间是常态。
-				if (!this._fast && !this._sleepSuspended && getCurrentPhysicalTime().isEarlierThan(nextEvent.tag.time)) {
+				if (!this._fast && !this._sleepSuspended && this._clock.now().isEarlierThan(nextEvent.tag.time)) {
 					this._setAlarmOrYield(nextEvent.tag);
 					return;
 				}
@@ -2674,7 +2682,7 @@ export class App extends Reactor {
 			return;
 		}
 
-		const physicalTime = getCurrentPhysicalTime();
+		const physicalTime = this._clock.now();
 		const timeout = physicalTime.difference(tag.time);
 		if (physicalTime.isEarlierThan(tag.time) && !this._fast) {
 			// Set an alarm to be woken up when the event's tag matches physical
@@ -2791,7 +2799,7 @@ export class App extends Reactor {
 	 */
 	protected _analyzeDependencies(): void {
 		Log.info(this, () => Log.hr);
-		const initStart = getCurrentPhysicalTime();
+		const initStart = this._clock.now();
 		Log.globalLogger.info(">>> Initializing");
 
 		Log.globalLogger.debug("Initiating startup sequence.");
@@ -2817,10 +2825,7 @@ export class App extends Reactor {
 			throw new Error("Cycle in reaction graph.");
 		}
 
-		Log.info(
-			this,
-			() => `>>> Spent ${String(getCurrentPhysicalTime().subtract(initStart))} checking the precedence graph.`,
-		);
+		Log.info(this, () => `>>> Spent ${String(this._clock.now().subtract(initStart))} checking the precedence graph.`);
 	}
 
 	/**
@@ -2905,7 +2910,7 @@ export class App extends Reactor {
 
 		// Use the current physical time to set the app's start of execution.
 		// 使用当前物理时间设置应用的执行起始时间。
-		this._determineStartAndEndOfExecution(getCurrentPhysicalTime());
+		this._determineStartAndEndOfExecution(this._clock.now());
 
 		// Start the main event loop.
 		// 启动主事件循环。

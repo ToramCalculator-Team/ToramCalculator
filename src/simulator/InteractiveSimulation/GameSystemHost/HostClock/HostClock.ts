@@ -2,13 +2,6 @@ import type { Clock, TimeValue } from "~/lib/Reactor/core/time";
 import { TimeValue as TimeValueClass } from "~/lib/Reactor/core/time";
 
 /**
- * 游戏系统可见的时钟能力。
- *
- * 读当前时刻与安排、取消唤醒；启停由模拟系统掌握，不经过这个类型。
- */
-export type ClockPort = Pick<HostClock, "now" | "nowMs" | "setTimeout" | "clearTimeout">;
-
-/**
  * 时钟需要的全部平台能力。
  *
  * 测试注入手动实现后，真实时间、定时器与立即任务都完全可控。

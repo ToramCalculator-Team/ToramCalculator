@@ -10,9 +10,6 @@
 4. 隔离平台能力：真实时间、定时器与立即任务全部经由 `RealTimeSource`，测试替换后完全可控。
 
 ```typescript
-/** 游戏系统可见的时钟能力。 */
-type ClockPort = Pick<HostClock, "now" | "nowMs" | "setTimeout" | "clearTimeout">;
-
 class HostClock implements Clock {
   // 读时间与唤醒
   now(): TimeValue;
@@ -54,4 +51,4 @@ class HostClock implements Clock {
 
 ### 5. 游戏系统只拿到读的这面
 
-`GameSystemEnvironment.clock` 的类型是 `ClockPort`，只含读时间与安排、取消唤醒。恢复、暂停、倍速由模拟系统的宿主与生命周期管理调用，游戏系统拿不到。
+`GameSystemEnvironment.clock` 的类型是游戏系统契约里的 `ClockPort`，只含读时间与安排、取消唤醒，`HostClock` 用结构满足它。恢复、暂停、倍速由模拟系统的宿主与生命周期管理调用，游戏系统拿不到。

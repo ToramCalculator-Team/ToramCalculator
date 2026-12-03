@@ -1,4 +1,4 @@
-import type { ClockPort } from "../HostClock/HostClock";
+import type { TimeValue } from "~/lib/Reactor/core/time";
 
 /** 一次逻辑推进的时刻。 */
 export interface GameTime {
@@ -17,6 +17,37 @@ export interface GameInputReader {
 	 * @returns 当前输入快照或没有输入时的 null
 	 */
 	read(): unknown | null;
+}
+
+/**
+ * 游戏系统可见的时钟能力。
+ *
+ * 读当前时刻与安排、取消唤醒；启停由模拟系统掌握，不经过这个类型。
+ */
+export interface ClockPort {
+	/** 当前逻辑时刻。 */
+	now(): TimeValue;
+
+	/** 当前逻辑时刻，单位毫秒。 */
+	nowMs(): number;
+
+	/**
+	 * 安排一次唤醒。
+	 *
+	 * 回调由时钟推进时触发，不得在调用内同步执行。
+	 *
+	 * @param delayMs 相对当前时刻的延迟，单位毫秒
+	 * @param callback 到期时调用
+	 * @returns 可取消的句柄
+	 */
+	setTimeout(delayMs: number, callback: () => void): number;
+
+	/**
+	 * 取消已安排的唤醒。
+	 *
+	 * @param handle 唤醒句柄
+	 */
+	clearTimeout(handle: number): void;
 }
 
 /** 推进方式。 */
@@ -49,6 +80,13 @@ export interface GameSystem {
 	readonly state: GameState;
 
 	/**
+	 * 完成装配并开始接受调度。
+	 *
+	 * 在观察者挂上之后、开始推进之前调用一次；此后状态只随调度推进。
+	 */
+	initialize(): void;
+
+	/**
 	 * 获取当前已完成的逻辑时刻。
 	 *
 	 * @returns 当前逻辑时刻
@@ -57,6 +95,8 @@ export interface GameSystem {
 
 	/**
 	 * 获取下一项逻辑工作的时刻。
+	 *
+	 * 状态采集器用它给出当前状态参数的有效上界。
 	 *
 	 * @returns 下一项工作时刻；没有已排定工作时返回 null
 	 */

@@ -1,5 +1,5 @@
 import type { TimeValue } from "~/lib/Reactor/core/time";
-import type { ClockPort } from "../simulator/InteractiveSimulation/GameSystemHost/HostClock/HostClock";
+import type { ClockPort } from "~/simulator/GameSystem/GameSystem";
 
 /**
  * 运行库内部 `Alarm` 的宿主时钟实现。
@@ -12,7 +12,14 @@ export class HostClockAlarm {
 
 	private _active = false;
 
-	constructor(private readonly clock: ClockPort) {}
+	/**
+	 * @param clock 宿主时钟
+	 * @param afterTask 每次等待到期、任务执行完之后调用
+	 */
+	constructor(
+		private readonly clock: ClockPort,
+		private readonly afterTask: () => void = () => undefined,
+	) {}
 
 	/** 是否存在尚未执行的等待。语义与运行库 `Alarm.active` 一致。 */
 	public get active(): boolean {
@@ -32,6 +39,7 @@ export class HostClockAlarm {
 			this.handle = undefined;
 			this._active = false;
 			task();
+			this.afterTask();
 		});
 	}
 
