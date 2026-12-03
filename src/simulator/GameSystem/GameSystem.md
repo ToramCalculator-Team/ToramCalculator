@@ -45,6 +45,9 @@ interface GameSystem {
    * @returns 取消注册的函数
    */
   onAdvance(listener: (time: GameTime) => void): () => void;
+
+  /** 释放运行时资源；此后系统不再被唤醒，也不再被读取。 */
+  dispose(): void;
 }
 ```
 
@@ -58,7 +61,7 @@ interface GameSystem {
 
 `FixedStep`：时间由宿主时钟提供，游戏系统在每个逻辑时刻被唤醒并完成一项逻辑工作，步长由自身的调度决定。交互式模拟使用这种方式。
 
-`Continuous`：不等待真实时间，每项逻辑工作完成后立即安排下一项。批量模拟使用这种方式。
+`Continuous`：不等待真实时间，每项逻辑工作完成后立即安排下一项。批量模拟使用这种方式。构造环境只在 `FixedStep` 下携带时钟，连续模式没有时钟可读。
 
 ### 3. 调度由游戏系统决定
 

@@ -1,11 +1,11 @@
-# SimulationInstance（交互式模拟）
+# InteractiveSimulation（交互式模拟）
 
 ## 模块职责
 
-`SimulationInstance` 表示一次交互式模拟：用户操作驱动，实时呈现，可以同时装载多个方案。
+`InteractiveSimulation` 表示一次交互式模拟：用户操作驱动，实时呈现，可以同时装载多个方案。
 
 1. 创建输入控制器，取得它创建的输入缓冲。
-2. 创建宿主，传入实验列表、输入缓冲、游戏实现和执行位置；宿主为每个实验装载一个游戏系统。
+2. 创建宿主，传入方案列表、输入缓冲、游戏实现和执行位置；宿主为每个方案装载一个游戏系统。
 3. 创建渲染器和生命周期控制器；生命周期控制器只依赖宿主的运行操作。
 4. 按需接入消费端：先向宿主申请观察者并取得观察者创建的输出缓冲，再把缓冲交给渲染器创建消费端；观察者与消费端一一对应。
 5. 销毁时按数据消费方向释放资源：先停止渲染器持有的消费端，再释放宿主的观察者与执行端，最后释放输入控制器与生命周期控制器。
@@ -16,9 +16,9 @@
 
 ```typescript
 /** 交互式模拟的创建参数。 */
-interface SimulationInstanceSpec {
-  /** 实验列表，每个实验对应一个方案。 */
-  experiments: readonly Experiment[];
+interface InteractiveSimulationSpec {
+  /** 方案列表，每个方案装载一个游戏系统。 */
+  schemes: readonly Scheme[];
   /** 输入控制器设计。 */
   input: GameInputDesign;
   /** 渲染器构造入口。 */
@@ -37,15 +37,15 @@ interface ConsumerHandle {
   close(): Promise<void>;
 }
 
-class SimulationInstance {
+class InteractiveSimulation {
   /**
    * 装配一次交互式模拟。
    *
    * @param id 模拟实例标识
-   * @param spec 实验列表、输入控制器、渲染器与执行位置
+   * @param spec 方案列表、输入控制器、渲染器与执行位置
    * @returns 装配完成的交互式模拟
    */
-  static create(id: string, spec: SimulationInstanceSpec): Promise<SimulationInstance>;
+  static create(id: string, spec: InteractiveSimulationSpec): Promise<InteractiveSimulation>;
 
   /** 游戏系统生命周期控制器。 */
   get lifecycle(): GameSystemLifecycleController;
@@ -59,7 +59,7 @@ class SimulationInstance {
   /**
    * 接入一个消费端。
    *
-   * @param declaration 消费端的数据选择与采样配置
+   * @param declaration 消费端的数据选择与发布配置
    * @returns 关闭消费端与对应观察者的句柄
    */
   attachConsumer(declaration: ObserverDeclaration): Promise<ConsumerHandle>;
@@ -79,9 +79,9 @@ class SimulationInstance {
 
 增删方案只在停止状态下进行。下一次启动时，全部游戏系统从各自初始状态与逻辑时刻 0 开始，共用同一条输入指令序列。运行中加入的方案缺少此前的输入，对比结果失去意义。
 
-### 2. 观察者采集全部方案
+### 2. 接入只提交一份声明
 
-接入消费端只提交一份声明，观察者一次读取覆盖全部游戏系统。样本按方案分行，并附带各方案当前的逻辑时刻；方案推进节奏不同时，呈现侧依据逻辑时刻区分。
+观察者一次覆盖全部游戏系统。样本的每一行附带该游戏系统当前的逻辑时刻；各游戏系统推进节奏不同时，呈现侧依据逻辑时刻区分。
 
 ### 3. 输入控制器唯一
 
