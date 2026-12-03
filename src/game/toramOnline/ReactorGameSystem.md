@@ -2,7 +2,7 @@
 
 ## 模块职责
 
-ReactorGameSystem 是托拉姆物语的游戏系统，也是 [GameSystem](../../simulator/SimulationInstance/GameSystemHost/GameSystem/GameSystem.md) 的 Reactor 实现。它把网络装配、输入采样与状态发布映射到运行库的 tag 与微步上。
+ReactorGameSystem 是托拉姆物语的游戏系统，也是 [GameSystem](../../simulator/GameSystem/GameSystem.md) 的 Reactor 实现。它把网络装配、输入采样与状态发布映射到运行库的 tag 与微步上。
 
 1. **网络根**：作为 `App` 的子类，持有游戏层构建的反应器网络。
 2. **输入采样**：持有输入采样器，把输入通道接到网络。
@@ -32,7 +32,7 @@ abstract class ReactorGameSystem extends App implements GameSystem {
 
 ### 1. 宿主时钟是唯一物理时间源
 
-构造时把运行库的物理时间源与唤醒源都换到宿主时钟上：`setClock` 接管时间门、起始时刻与截止期，`Alarm` 由 [HostClockAlarm](../../simulator/SimulationInstance/GameSystemHost/GameSystem/HostClockAlarm.ts) 转交宿主时钟安排与取消。运行库内不出现真实定时器。
+构造时把运行库的物理时间源与唤醒源都换到宿主时钟上：`setClock` 接管时间门、起始时刻与截止期，`Alarm` 由 [HostClockAlarm](../../simulator/InteractiveSimulation/GameSystemHost/GameSystem/HostClockAlarm.ts) 转交宿主时钟安排与取消。运行库内不出现真实定时器。
 
 ### 2. 启停由时钟决定，系统不提供启停控制
 

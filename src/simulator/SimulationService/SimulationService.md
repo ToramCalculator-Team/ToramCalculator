@@ -23,10 +23,10 @@ class SimulationService {
    * @returns 游戏系统已装载、处于停止状态的交互式模拟
    * @throws 已有交互式模拟时抛出错误
    */
-  createInteractive(spec: SimulationInstanceSpec): Promise<SimulationInstance>;
+  createInteractive(spec: InteractiveSimulationSpec): Promise<InteractiveSimulation>;
 
   /** 当前交互式模拟；没有时返回 null。 */
-  get interactive(): SimulationInstance | null;
+  get interactive(): InteractiveSimulation | null;
 
   /**
    * 关闭当前交互式模拟。

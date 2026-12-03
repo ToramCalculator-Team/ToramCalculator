@@ -1,53 +1,43 @@
-import { createId as createUniqueId } from "@paralleldrive/cuid2";
-import { SimulationInstance, type SimulationInstanceParts } from "../SimulationInstance/SimulationInstance";
+import { createId } from "@paralleldrive/cuid2";
+import type { ExecutionPlacement } from "../InteractiveSimulation/GameSystemHost/GameSystemHost";
+import { InteractiveSimulation, type InteractiveSimulationSpec } from "../InteractiveSimulation/InteractiveSimulation";
 
-/** 模拟实例装配器。 */
-export interface SimulationInstanceFactory {
-	/**
-	 * 创建一次模拟实例所需的四个组成模块。
-	 *
-	 * @param instanceId 新实例标识
-	 * @returns 生命周期控制器、游戏输入控制器、游戏系统宿主和渲染器
-	 */
-	create(instanceId: string): Promise<SimulationInstanceParts>;
-}
+/** 业务创建一次模拟所需的内容。 */
+export type SimulationConfig = Omit<InteractiveSimulationSpec, "execution">;
 
 /** 管理多个模拟实例的创建和销毁。 */
 export class SimulationService {
-	private readonly instances = new Map<string, SimulationInstance>();
+	private readonly instances = new Map<string, InteractiveSimulation>();
 
-	constructor(
-		private readonly factory: SimulationInstanceFactory,
-		private readonly createId: () => string = createUniqueId,
-	) {}
+	constructor(private readonly execution: ExecutionPlacement) {}
 
 	/**
 	 * 创建并登记一个模拟实例。
 	 *
-	 * @returns 已完成装配的模拟实例
+	 * @param config 业务提供的模拟内容：输入控制器、渲染器、游戏实现与初始状态
+	 * @returns 游戏系统已装载、处于停止状态的模拟实例
 	 */
-	async createInstance(): Promise<SimulationInstance> {
-		const id = this.createId();
-		if (this.instances.has(id)) throw new Error(`SimulationInstance ID 冲突: ${id}`);
+	async createInstance(config: SimulationConfig): Promise<InteractiveSimulation> {
+		const id = createId();
+		if (this.instances.has(id)) throw new Error(`InteractiveSimulation ID 冲突: ${id}`);
 
-		const parts = await this.factory.create(id);
-		const instance = new SimulationInstance(id, parts);
+		const instance = await InteractiveSimulation.create(id, { ...config, execution: this.execution });
 		this.instances.set(id, instance);
 		return instance;
 	}
 
 	/**
-	 * 按标识获取模拟实例。
+	 * 按标识取得当前实例。
 	 *
 	 * @param instanceId 模拟实例标识
-	 * @returns 当前实例；不存在时返回 null
+	 * @returns 当前实例；实例不存在时返回 null
 	 */
-	getInstance(instanceId: string): SimulationInstance | null {
+	getInstance(instanceId: string): InteractiveSimulation | null {
 		return this.instances.get(instanceId) ?? null;
 	}
 
 	/**
-	 * 销毁并移除一个模拟实例。
+	 * 销毁并移除指定实例。
 	 *
 	 * @param instanceId 模拟实例标识
 	 * @returns 资源释放完成的 Promise
@@ -60,9 +50,9 @@ export class SimulationService {
 	}
 
 	/**
-	 * 销毁当前服务管理的全部模拟实例。
+	 * 销毁服务持有的全部实例。
 	 *
-	 * @returns 所有资源释放完成的 Promise
+	 * @returns 所有实例资源释放完成的 Promise
 	 */
 	async dispose(): Promise<void> {
 		const instances = [...this.instances.values()];

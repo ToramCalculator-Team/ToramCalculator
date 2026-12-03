@@ -1,12 +1,8 @@
 import { App, type Reactor } from "~/lib/Reactor/core/reactor";
 import { resetClock, setClock, type Tag, type TimeValue } from "~/lib/Reactor/core/time";
-import type {
-	GameState,
-	GameSystem,
-	GameTime,
-} from "~/simulator/SimulationInstance/GameSystemHost/GameSystem/GameSystem";
-import type { ClockPort } from "~/simulator/SimulationInstance/GameSystemHost/HostClock/HostClock";
-import { HostClockAlarm } from "~/simulator/SimulationInstance/GameSystemHost/HostClock/HostClockAlarm";
+import type { GameState, GameSystem, GameTime } from "~/simulator/GameSystem/GameSystem";
+import type { ClockPort } from "~/simulator/InteractiveSimulation/GameSystemHost/HostClock/HostClock";
+import { HostClockAlarm } from "~/simulator/InteractiveSimulation/GameSystemHost/HostClock/HostClockAlarm";
 
 /** 当前线程安装了宿主时钟的系统。宿主时钟是进程内唯一的物理时间源，同一时刻只能有一个系统持有。 */
 let clockOwner: ReactorGameSystem | undefined;
