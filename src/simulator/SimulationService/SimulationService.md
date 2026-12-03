@@ -2,46 +2,51 @@
 
 ## 模块职责
 
-`SimulationService` 管理模拟实例的创建、登记和销毁，为业务流程提供单次模拟的创建入口。
+`SimulationService` 持有模拟系统的运行资源：至多一个交互式模拟和一个批量任务池。
 
-1. 调用实例装配器创建四个组成模块均已就绪的 `SimulationInstance`，其中宿主已装载游戏系统。
-2. 为每个实例分配标识并维护实例登记。
-3. 调用实例释放自身资源；实例销毁四个组成模块，宿主释放其持有的游戏系统、时钟和观察者；释放完成后服务移除登记。
-4. 在服务关闭时释放当前登记的全部实例。
-
-实例创建成功时，游戏系统已装载并处于停止状态。服务不负责游戏系统的运行控制、输入操作、观察数据读取或业务分析流程。
+1. 按创建参数创建交互式模拟；已有交互式模拟时拒绝创建。
+2. 提供当前交互式模拟的读取入口。
+3. 关闭当前交互式模拟。
+4. 把批量实验提交到 worker 池，返回运行记录。
+5. 服务关闭时关闭交互式模拟并关闭 worker 池。
 
 ## 理想结构
 
 ```typescript
 class SimulationService {
-  /**
-   * 创建一个已装配的模拟实例。
-   *
-   * @returns 可直接启动的模拟实例
-   */
-  createInstance(): Promise<SimulationInstance>;
+  constructor(config: SimulationServiceConfig);
 
   /**
-   * 按标识取得当前实例。
+   * 创建交互式模拟。
    *
-   * @param instanceId 模拟实例标识
-   * @returns 当前实例；实例不存在时返回 null
+   * @param spec 方案列表、输入控制器、渲染器与执行位置
+   * @returns 游戏系统已装载、处于停止状态的交互式模拟
+   * @throws 已有交互式模拟时抛出错误
    */
-  getInstance(instanceId: string): SimulationInstance | null;
+  createInteractive(spec: SimulationInstanceSpec): Promise<SimulationInstance>;
+
+  /** 当前交互式模拟；没有时返回 null。 */
+  get interactive(): SimulationInstance | null;
 
   /**
-   * 销毁并移除指定实例。
+   * 关闭当前交互式模拟。
    *
-   * @param instanceId 模拟实例标识
    * @returns 资源释放完成的 Promise
    */
-  closeInstance(instanceId: string): Promise<void>;
+  closeInteractive(): Promise<void>;
 
   /**
-   * 销毁服务持有的全部实例。
+   * 提交一个批量实验。
    *
-   * @returns 所有实例资源释放完成的 Promise
+   * @param task 方案、终止条件与记录声明
+   * @returns 实验结束后的运行记录
+   */
+  submitBatch(task: BatchSimulationTask): Promise<ExperimentRecord>;
+
+  /**
+   * 关闭交互式模拟与 worker 池。
+   *
+   * @returns 资源释放完成的 Promise
    */
   dispose(): Promise<void>;
 }
@@ -49,14 +54,14 @@ class SimulationService {
 
 ## 关键设计决策
 
-### 1. 服务负责实例级生命周期
+### 1. 交互式模拟唯一
 
-服务创建和销毁模拟实例；实例负责四个组成模块及通道的释放，游戏系统宿主负责其管理的游戏系统、逻辑时钟和观察者。
+时钟、输入控制器与渲染器各只有一份，服务通过拒绝第二次创建来保证这一点。调用方需要更换模拟内容时，先关闭当前交互式模拟再创建。
 
-### 2. 业务流程由调用方组织
+### 2. 批量实验经 worker 池执行
 
-差异分析、批量运行、结果比较和页面工作流调用服务创建实例，随后直接操作实例并解释结果。
+一次批量实验在池的一个 worker 中完整运行。方案、终止条件与记录声明都是可跨线程传输的纯数据；游戏实现按方案中的标识由 worker 侧加载。多次实验的提交顺序与完成顺序不保证一致，结果按各自的 Promise 交付。
 
-### 3. 执行策略由装配器决定
+### 3. 服务是运行资源的唯一所有者
 
-实例可以使用当前线程或 Worker 执行。服务装配实例依赖，业务接口不暴露线程部署细节。
+交互式模拟的执行端与批量任务共用线程资源，由服务统一创建和回收。业务层只持有服务，不直接创建 worker。

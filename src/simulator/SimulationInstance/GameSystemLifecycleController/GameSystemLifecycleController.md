@@ -2,42 +2,61 @@
 
 ## 模块职责
 
-`GameSystemLifecycleController` 管理游戏系统的运行状态，验证启动、暂停、恢复和停止命令，并协调执行端完成操作。
+管理游戏系统的运行状态。控制器位于主线程，把用户输入的生命周期指令交给宿主的运行操作，并在确认后更新状态。
 
-1. 根据共享状态转换定义判断命令是否可接受。
-2. 调用执行端运行操作并等待确认。
-3. 执行成功后更新稳定状态；失败时保留原状态并向调用方报告错误。
-4. 暴露当前运行状态和释放入口。
+运行状态由时钟定义：时钟是否前进、停在哪个时刻，就是运行状态的事实来源。控制器持有同一份状态转换定义，用于在接受指令前校验。
 
-生命周期控制器属于 `SimulationInstance` 的四个组成模块之一。实例创建时游戏系统已装载，控制器初始状态为已停止。
+1. 校验指令在当前状态下是否被接受。
+2. 把已接受的指令交给宿主的运行操作。
+3. 宿主确认后更新状态。
+4. 一条指令确认前拒绝下一条指令。
 
 ## 理想结构
 
 ```typescript
 class GameSystemLifecycleController {
   /**
-   * 执行一项游戏系统运行命令。
+   * 启动游戏系统逻辑时间。
    *
-   * @param command 启动、暂停、恢复或停止命令
-   * @returns 执行端确认操作完成后的 Promise
+   * @returns 宿主确认操作完成的 Promise
    */
-  send(command: GameSystemLifecycleCommand): Promise<void>;
+  start(): Promise<void>;
+
+  /**
+   * 暂停游戏系统逻辑时间。
+   *
+   * @returns 宿主确认操作完成的 Promise
+   */
+  pause(): Promise<void>;
+
+  /**
+   * 恢复游戏系统逻辑时间。
+   *
+   * @returns 宿主确认操作完成的 Promise
+   */
+  resume(): Promise<void>;
+
+  /**
+   * 停止游戏系统逻辑时间。
+   *
+   * @returns 宿主确认操作完成的 Promise
+   */
+  stop(): Promise<void>;
 
   /**
    * 读取当前运行状态。
    *
-   * @returns 已确认的运行状态
+   * @returns 宿主已确认的运行状态
    */
   getState(): GameSystemLifecycleState;
+
+  /** 停止状态机。 */
+  dispose(): void;
 }
 ```
 
 ## 关键设计决策
 
-### 1. 转换规则共享，动作由各端绑定
+### 1. 状态转换只有一份定义
 
-`GameSystemLifecycleStateGraph.ts` 描述允许的状态转换。当前线程和 Worker 执行方式分别绑定本地动作或跨线程命令动作。
-
-### 2. 暂停控制游戏世界
-
-暂停和恢复由游戏系统宿主作用于逻辑时钟。宿主在同线程和跨线程模式下都存在；输入界面、通信和渲染不因游戏逻辑暂停而停止。
+状态与转换规则集中在 `GameSystemLifecycleStateGraph`，控制器据此判断指令是否被接受。运行状态本身由时钟体现，两侧使用同一套状态名。

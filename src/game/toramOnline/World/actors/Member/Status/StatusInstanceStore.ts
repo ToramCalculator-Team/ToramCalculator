@@ -1,4 +1,4 @@
-import type { Checkpointable } from "~/engine/core/Checkpoint";
+import type { Checkpointable } from "~/runtime/Checkpoint";
 import type {
 	MutableStatusInstanceStore,
 	StatusChangeListener,

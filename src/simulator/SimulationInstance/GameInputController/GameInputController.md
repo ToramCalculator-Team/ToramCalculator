@@ -2,38 +2,45 @@
 
 ## 模块职责
 
-`GameInputController` 接收 UI 或业务层产生的用户操作，并将输入交给 `GameSystemHost`。
+`GameInputController` 接收 UI 或业务层产生的用户操作，把输入发布到输入缓冲。
 
-1. 接收用户操作和游戏指令。
-2. 调用宿主的输入入口提交输入。
+1. 创建输入缓冲并持有写入端；缓冲在实例创建时交给宿主。
+2. 接收用户操作和游戏指令，写入最新输入。
 3. 随模拟实例创建和销毁。
 
-输入控制器不直接访问游戏系统或输入通道。宿主持有输入通道，并负责把输入传递给游戏系统。
 
 ## 理想结构
 
 ```typescript
-interface GameInputSink {
-  /**
-   * 将用户输入交给游戏系统宿主。
-   *
-   * @param input 用户操作或游戏指令
-   */
-  submitInput(input: unknown): void;
-}
-
 class GameInputController {
   /**
-   * 接收并转交一项用户输入。
+   * 创建输入控制器与输入缓冲。
+   *
+   * @param design 输入布局与写入配置
+   */
+  constructor(design: GameInputDesign);
+
+  /** 输入缓冲，创建时交给宿主。 */
+  readonly buffer: SharedArrayBuffer;
+
+  /**
+   * 接收一项用户输入并写入输入缓冲。
    *
    * @param input 用户操作或游戏指令
    */
   receive(input: unknown): void;
+
+  /** 释放输入缓冲。 */
+  dispose(): void;
 }
 ```
 
 ## 关键设计决策
 
-### 1. 控制器提交给宿主
+### 1. 输入控制器创建输入缓冲
 
-数据流为 `用户输入 -> GameInputController -> GameSystemHost -> 输入通道 -> GameSystem`。宿主持有通道并向游戏系统提供读取端；同线程和跨线程只替换通道实现。
+输入缓冲由输入控制器创建并持有写入端，宿主持有读取端并交给游戏系统。写入端与读取端的布局由输入控制器和游戏实现约定。
+
+### 2. 输入发布直接写共享内存
+
+用户输入写入共享内存缓冲。两种执行位置使用同一条写入路径；输入发布与生命周期命令消息相互独立。

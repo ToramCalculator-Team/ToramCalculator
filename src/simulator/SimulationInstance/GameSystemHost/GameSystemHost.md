@@ -2,59 +2,112 @@
 
 ## 模块职责
 
-`GameSystemHost` 是模拟实例中始终存在的游戏系统运行环境。它提供逻辑时钟，装载并驱动游戏系统，接入输入输出 I/O，并按消费端声明创建和管理观察者。
+`GameSystemHost` 是交互式模拟持有的游戏系统运行环境。
 
-1. 使用模拟实例装配器提供的工厂构造并持有 `GameSystem`。
-2. 向游戏系统提供逻辑时钟和输入读取端。
-3. 执行启动、暂停、恢复、停止和单步等已接受的运行操作。
-4. 按观察声明创建与释放观察通道。
-5. 销毁时释放游戏系统、时钟、观察者和 I/O 资源。
+1. 按方案列表装载游戏系统，每个方案一个，维护游戏系统注册表；游戏系统以 `FixedStep` 方式构造。
+2. 持有唯一逻辑时钟，向游戏系统提供时间读取与等待能力。
+3. 把输入控制器创建的输入缓冲交给每个游戏系统；游戏系统自行读取。
+4. 按观察者声明创建状态观察者或事件观察者，返回观察者编号与观察者创建的输出缓冲；状态观察者订阅全部游戏系统的工作边界通知，按声明读取并发布样本。
+5. 执行生命周期控制器已接受的启动、暂停、恢复、停止操作，并回报确认结果。
+6. 销毁时移除全部观察者，释放游戏系统、逻辑时钟和执行端资源。
 
-宿主不维护游戏系统的生命周期状态图。模拟实例中的生命周期管理器决定操作是否可接受，宿主执行操作并报告结果。同线程和跨线程模式都使用宿主；线程模式通过注入的通道实现选择普通内存、共享内存或消息传输。
+输入缓冲与观察输出缓冲的布局由生产方与消费方约定，宿主负责传递缓冲。
 
 ## 理想结构
 
 ```typescript
+/** 状态观察声明。 */
+interface StateObserverDeclaration {
+  kind: "state";
+  /** 消费端选择的数据字段。 */
+  selection: readonly string[];
+}
+
+/** 事件观察声明。 */
+interface EventObserverDeclaration {
+  kind: "event";
+  /** 消费端订阅的事件名。 */
+  selection: readonly string[];
+  /** 事件缓冲容量，单位事件数；容量不足时显形失败。 */
+  capacity: number;
+}
+
+/** 消费端声明的观察需求。 */
+type ObserverDeclaration = StateObserverDeclaration | EventObserverDeclaration;
+
+/** 观察者创建结果。 */
+interface ObserverRegistration {
+  observerId: number;
+  /** 观察者创建并持续写入的输出缓冲，布局随观察者种类与声明决定。 */
+  output: SharedArrayBuffer;
+}
+
+interface GameSystemHostOptions {
+  /** 执行位置。 */
+  execution: "same-thread" | "second-thread";
+  /** 游戏实现。 */
+  game: GameImplementation;
+  /** 方案列表，每个方案装载一个游戏系统。 */
+  schemes: readonly Scheme[];
+  /** 输入控制器创建的输入缓冲。 */
+  input: SharedArrayBuffer;
+}
+
 class GameSystemHost {
   /**
-   * 装载游戏系统。
+   * 创建宿主并在执行端装载全部游戏系统。
    *
-   * @param create 游戏实现提供的系统工厂
-   * @param options 输入读取端与可选初始状态
-   * @returns 装载完成的结果
+   * @param options 执行位置、游戏实现、方案列表与输入缓冲
+   * @returns 游戏系统已装载的宿主
    */
-  loadGame(create: GameSystemFactory, options: GameSystemLoadOptions): void;
-  
-  /**
-   * 启动游戏系统。
-   */
-  start(): void;
+  static create(options: GameSystemHostOptions): Promise<GameSystemHost>;
 
   /**
-   * 暂停游戏世界的逻辑时间。
-   */
-  pause(): void;
-
-  /**
-   * 恢复游戏世界的逻辑时间。
-   */
-  resume(): void;
-
-  /**
-   * 停止游戏系统。
-   */
-  stop(): void;
-
-  /**
-   * 添加观察者。
+   * 启动游戏系统逻辑时间。
    *
-   * @param declaration 消费端声明的数据选择与采样配置
-   * @returns 观察者编号与读取句柄
+   * @returns 执行端确认完成的 Promise
    */
-  addObserver(declaration: ObserverDeclaration): ObserverRegistration;
+  start(): Promise<void>;
 
   /**
-   * 释放宿主及其持有的资源。
+   * 暂停游戏系统逻辑时间。
+   *
+   * @returns 执行端确认完成的 Promise
+   */
+  pause(): Promise<void>;
+
+  /**
+   * 恢复游戏系统逻辑时间。
+   *
+   * @returns 执行端确认完成的 Promise
+   */
+  resume(): Promise<void>;
+
+  /**
+   * 停止游戏系统逻辑时间。
+   *
+   * @returns 执行端确认完成的 Promise
+   */
+  stop(): Promise<void>;
+
+  /**
+   * 按消费端声明创建观察者。
+   *
+   * @param declaration 数据选择与发布配置
+   * @returns 观察者编号与观察者创建的输出缓冲
+   */
+  addObserver(declaration: ObserverDeclaration): Promise<ObserverRegistration>;
+
+  /**
+   * 移除观察者。
+   *
+   * @param observerId 观察者编号
+   * @returns 观察者资源释放完成的 Promise
+   */
+  removeObserver(observerId: number): Promise<void>;
+
+  /**
+   * 释放宿主、观察者与执行端资源。
    *
    * @returns 资源释放完成的 Promise
    */
@@ -64,14 +117,22 @@ class GameSystemHost {
 
 ## 关键设计决策
 
-### 1. 宿主是游戏系统的运行环境
+### 1. 全部游戏系统共用时钟与输入
 
-逻辑时钟、游戏系统、输入读取端和观察者属于宿主管理的实例资源，由宿主统一装载与释放。
+一次交互式模拟只创建一份时钟。全部游戏系统按这份时钟读取时间与等待，因此按相同逻辑时刻被唤醒。输入缓冲同样只有一份，游戏系统各自维护读取位置。
 
-### 2. 游戏逻辑时间由宿主持有
+### 2. 观察者只读
 
-用户暂停的是游戏世界。生命周期管理器请求宿主暂停逻辑时钟；平台真实时间继续服务通信、界面刷新和超时。宿主位于哪个线程不改变时钟归属。
+观察者订阅全部游戏系统的工作边界通知，从状态视图读取选中字段并发布样本。读取不影响推进，接入与否不改变模拟结果。输出缓冲只保存最新样本，消费端的刷新频率不参与发布。
 
-### 3. 观察通道由消费端声明
+### 3. 事件观察者的容量不足时显形失败
 
-宿主按声明创建动态观察者。消费者取得读取句柄后直接读取自己的通道，读取过程不经过实例对象转发。
+事件观察声明包含容量，容量由消费端的数据选择与刷新节奏决定。容量不足说明游戏系统与消费端的节奏协调有误，属于装配错误；写出失败时上报并停止写出，不丢弃事件。
+
+### 4. 运行状态由时钟定义
+
+时钟是否前进、停在哪个时刻，就是运行状态的事实来源。宿主接收控制器命令后操作时钟，并在完成后回报。
+
+### 5. 执行位置在创建时确定一次
+
+创建参数包含执行位置。宿主据此选择时钟与游戏系统所在线程，以及命令的传输方式。生命周期控制器和渲染器使用同一套接口，两种执行位置下代码一致。
