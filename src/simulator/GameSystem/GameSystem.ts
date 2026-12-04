@@ -9,14 +9,32 @@ export interface GameTime {
 /** 游戏系统向外发布的状态快照。 */
 export interface GameState extends Record<string, unknown> {}
 
+/**
+ * 一项输入：状态或命令。
+ *
+ * 状态取最新值，命令逐条消费。`kind` 之外的字段是负载，内容由游戏定义。
+ */
+export type GameInput = { readonly kind: "state" | "command" } & Readonly<Record<string, unknown>>;
+
+/** 输入读取端一次读到的快照。 */
+export interface GameInputSnapshot {
+	/** 发布号；与上次相同表示没有新输入。 */
+	readonly sequence: number;
+	/** 最新一项状态输入的负载；尚未有过状态输入时为 null。 */
+	readonly state: unknown;
+	/** 上次读取之后的命令负载，按发布顺序排列。 */
+	readonly commands: readonly unknown[];
+}
+
 /** 游戏系统读取输入的最小接口。 */
 export interface GameInputReader {
 	/**
 	 * 读取当前可用的游戏输入。
 	 *
+	 * @param timeMs 读取时的逻辑时刻；脚本读取端据此给出到期的指令
 	 * @returns 当前输入快照或没有输入时的 null
 	 */
-	read(): unknown | null;
+	read(timeMs: number): GameInputSnapshot | null;
 }
 
 /**
@@ -112,6 +130,16 @@ export interface GameSystem {
 	 * @returns 取消注册的函数
 	 */
 	onAdvance(listener: (time: GameTime) => void): () => void;
+
+	/**
+	 * 订阅一个事件。
+	 *
+	 * @param selection 所有权路径加事件名，如 `campA.team[1].player[1].damaged`
+	 * @param listener 事件发布时同步调用，参数为事件负载
+	 * @returns 取消订阅的函数
+	 * @throws 路径没有对应的实体时抛出错误
+	 */
+	onEvent(selection: string, listener: (payload: unknown) => void): () => void;
 
 	/** 释放运行时资源；此后系统不再被唤醒，也不再被读取。 */
 	dispose(): void;

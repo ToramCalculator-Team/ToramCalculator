@@ -11,7 +11,6 @@ import { type Accessor, createEffect, createSignal, Show } from "solid-js";
 import { Button } from "~/components/ui/controls/button";
 import { LoadingBar } from "~/components/ui/controls/loadingBar";
 import { Select } from "~/components/ui/controls/select";
-import type { MemberSnapshot } from "../core/World/Member/Member";
 
 // ============================== 控制面板组件 ==============================
 
@@ -92,23 +91,23 @@ export function ControlPanel(props: ControlPanelProps) {
 	);
 }
 
-// ============================== 成员管理组件 ==============================
+// ============================== 实体管理组件 ==============================
 
-interface MemberSelectProps {
-	members: Accessor<MemberSnapshot[]>;
+interface EntitySelectProps {
+	entitys: Accessor<GameReactor[]>;
 	selectedId: Accessor<string | null>;
-	onSelect: (memberId: string) => void;
+	onSelect: (entityId: string) => void;
 	placeholder?: string;
 }
 
 /**
- * 成员选择组件
+ * 实体选择组件
  */
-export function MemberSelect(props: MemberSelectProps) {
+export function EntitySelect(props: EntitySelectProps) {
 	return (
-		<div class="MemberSelect flex w-full flex-1 items-center gap-2">
+		<div class="EntitySelect flex w-full flex-1 items-center gap-2">
 			<Show
-				when={props.members().length > 0}
+				when={props.entitys().length > 0}
 				fallback={
 					<div class="bg-area-color flex h-12 w-full items-center justify-center rounded">
 						<LoadingBar />
@@ -118,13 +117,13 @@ export function MemberSelect(props: MemberSelectProps) {
 				<Select
 					value={props.selectedId() || ""}
 					setValue={(v) => {
-						if (!v && props.members().length > 0) return;
+						if (!v && props.entitys().length > 0) return;
 						props.onSelect(v);
 					}}
 					options={[
-						...props.members().map((member) => ({
-							label: `${member.name || member.id} (${member.type || "unknown"})`,
-							value: member.id,
+						...props.entitys().map((entity) => ({
+							label: `${entity.name || entity.id} (${entity.type || "unknown"})`,
+							value: entity.id,
 						})),
 					]}
 					placeholder={props.placeholder || "请选择成员"}

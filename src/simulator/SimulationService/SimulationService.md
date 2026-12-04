@@ -13,8 +13,18 @@
 ## 理想结构
 
 ```typescript
+interface SimulationServiceConfig {
+  /** 批量 worker 文件的地址；该文件装配游戏实现注册表并调用 `serveBatchWorker`。 */
+  batchWorkerUrl: string;
+  /** 批量 worker 数量上限。 */
+  maxBatchWorkers?: number;
+}
+
 class SimulationService {
   constructor(config: SimulationServiceConfig);
+
+  /** 启动 worker 池；应用启动时调用一次。 */
+  start(): void;
 
   /**
    * 创建交互式模拟。

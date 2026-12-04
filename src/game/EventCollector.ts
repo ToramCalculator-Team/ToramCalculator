@@ -1,26 +1,8 @@
-import type { EventBus } from "~/runtime/Event/EventBus";
-import type { GameTime } from "~/simulator/GameSystem/GameSystem";
-import type {
-	EventObserverDeclaration,
-	GameObserver,
-} from "~/simulator/InteractiveSimulation/GameSystemHost/GameSystemHost";
+import type { GameSystem, GameTime } from "~/simulator/GameSystem/GameSystem";
+import type { EventObserverDeclaration, GameObserver } from "~/simulator/Observer/Observer";
 
 /** 事件采集器读取的游戏系统能力。 */
-export interface EventSource {
-	/**
-	 * 按所有权路径取得对应反应器的事件总线。
-	 *
-	 * @param path 所有权路径，例如 `campA.team[1].player[1]`
-	 * @throws 路径没有对应的反应器时抛出错误
-	 */
-	getEventBus(path: string): EventBus;
-
-	/** 正在执行或刚完成的工作的时刻；事件发布时即事件发生的时刻。 */
-	getLastWorkTime(): GameTime;
-
-	/** 一个逻辑时刻的工作全部完成后通知。 */
-	onAdvance(listener: (time: GameTime) => void): () => void;
-}
+export type EventSource = Pick<GameSystem, "onEvent" | "getLastWorkTime" | "onAdvance">;
 
 /** 一条事件记录。 */
 export interface EventRecord {
@@ -77,7 +59,7 @@ export class EventCollector implements GameObserver {
 	/**
 	 * @param source 被观察的游戏系统
 	 * @param declaration 订阅的事件与缓冲容量
-	 * @throws 选择中的路径没有对应的反应器时抛出错误
+	 * @throws 选择中的路径没有对应的实体时抛出错误
 	 */
 	constructor(
 		private readonly source: EventSource,
@@ -86,24 +68,16 @@ export class EventCollector implements GameObserver {
 		this.output = new SharedArrayBuffer(HEADER_BYTES + declaration.capacity * SLOT_BYTES);
 		this.header = new Int32Array(this.output, 0, 3);
 		this.view = new DataView(this.output);
-		// 先解析全部路径再订阅：路径有误时不留下任何订阅
-		const targets = declaration.selection.map((selection) => {
-			const separator = selection.lastIndexOf(".");
-			if (separator <= 0) {
-				throw new Error(`事件选择需要写成"所有权路径.事件名": ${selection}`);
+		this.cancels = [source.onAdvance(() => this.commit())];
+		try {
+			for (const selection of declaration.selection) {
+				this.cancels.push(source.onEvent(selection, (payload) => this.receive(selection, payload)));
 			}
-			return {
-				selection,
-				bus: source.getEventBus(selection.slice(0, separator)),
-				name: selection.slice(separator + 1),
-			};
-		});
-		this.cancels = [
-			...targets.map(({ selection, bus, name }) =>
-				bus.subscribe(name, (event) => this.receive(selection, event.payload)),
-			),
-			source.onAdvance(() => this.commit()),
-		];
+		} catch (error) {
+			// 选择有误时不留下任何订阅
+			void this.close();
+			throw error;
+		}
 	}
 
 	async close(): Promise<void> {

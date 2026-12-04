@@ -17,8 +17,8 @@
 interface TimedCommand {
   /** 指令生效的逻辑时刻，单位毫秒。 */
   readonly timeMs: number;
-  /** 用户操作或游戏指令。 */
-  readonly input: unknown;
+  /** 一项输入：状态或命令。 */
+  readonly input: GameInput;
 }
 
 /** 一个方案：一次运行的全部输入。 */

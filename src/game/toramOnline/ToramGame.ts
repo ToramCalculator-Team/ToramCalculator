@@ -1,6 +1,6 @@
 import { EventCollector } from "~/game/EventCollector";
 import { StateCollector } from "~/game/StateCollector";
-import type { GameImplementation } from "~/simulator/InteractiveSimulation/GameSystemHost/GameSystemHost";
+import type { GameImplementation } from "~/simulator/GameSystem/GameImplementation";
 import { ToramGameSystem } from "./GameSystem";
 import { createToramInputReader } from "./Input/ToramInput";
 

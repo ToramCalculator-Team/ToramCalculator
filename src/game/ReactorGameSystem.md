@@ -24,6 +24,10 @@ abstract class ReactorGameSystem extends App implements GameSystem {
   getLastWorkTime(): GameTime;
   getNextWorkTime(): GameTime | null;
   onAdvance(listener: (time: GameTime) => void): () => void;
+  onEvent(selection: string, listener: (payload: unknown) => void): () => void;
+
+  /** 按所有权路径取得对应实体的事件总线；有事件的子类覆盖。 */
+  protected getEventBus(path: string): EventBus;
 
   /** 系统当前所处的时刻：上一项工作 ≤ 当前 ≤ 下一项工作，随时钟前进。状态采集器用它对连续量求值。 */
   getCurrentTime(): GameTime;
@@ -55,4 +59,4 @@ abstract class ReactorGameSystem extends App implements GameSystem {
 
 ### 5. 起始时刻没有工作边界通知
 
-运行库在启动时执行起始时刻的反应，随后直接进入下一项工作，起始时刻不产生通知。需要初始状态的订阅者在 `initialize` 之后读取一次。
+运行库在启动时执行起始时刻的反应，起始时刻不产生通知。`initialize` 返回时系统停在起始时刻，之后的工作尚未开始，两种推进方式相同：`FixedStep` 下等待时钟，`Continuous` 下从下一次任务开始连续推进。需要初始状态的订阅者在 `initialize` 之后读取一次。

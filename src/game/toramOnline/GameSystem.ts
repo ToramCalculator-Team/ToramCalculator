@@ -16,11 +16,11 @@ const INPUT_SAMPLE_PERIOD_MS = 16;
  * 读取端返回的数据来自缓冲解码，形状不符说明两侧布局不一致，直接抛错。
  */
 // TODO: 读取端与游戏系统由同一个游戏实现创建；读取端能带着类型直达游戏系统时，删除这里的形状校验
-// TODO: 录制：把采样到的输入连同采样时刻记下来，作为方案的输入指令队列；回放时换成按时刻读日志的输入源
+// TODO: 录制：把采样到的输入连同采样时刻记下来，作为方案的输入指令队列
 function toInputSource(reader: GameInputReader): InputSource<ToramInputState | null, ToramInputCommand> {
 	return {
-		read(): InputSnapshot<ToramInputState | null, ToramInputCommand> | null {
-			const raw = reader.read();
+		read(tag): InputSnapshot<ToramInputState | null, ToramInputCommand> | null {
+			const raw = reader.read(tag.time.toMilliseconds());
 			if (raw === null) {
 				return null;
 			}
@@ -65,12 +65,12 @@ export class ToramGameSystem extends ReactorGameSystem {
 	}
 
 	/**
-	 * 按所有权路径取得对应反应器的事件总线，供事件采集器订阅。
+	 * 按所有权路径取得对应反应器的事件总线。
 	 *
 	 * @param path 所有权路径
 	 * @throws 路径没有对应的反应器时抛出错误
 	 */
-	public getEventBus(path: string): EventBus {
+	protected override getEventBus(path: string): EventBus {
 		return this.world.getEventBus(path);
 	}
 }

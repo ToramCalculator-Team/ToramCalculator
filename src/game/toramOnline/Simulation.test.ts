@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readStateSample, type StateSample } from "~/game/StateCollector";
+import type { BatchSimulationTask } from "~/simulator/BatchSimulation/BatchSimulation";
 import type { GameRenderer } from "~/simulator/InteractiveSimulation/GameRenderer/GameRenderer";
 import { SimulationService } from "~/simulator/SimulationService/SimulationService";
 import { type ToramInput, toramInputDesign } from "./Input/ToramInput";
@@ -40,12 +41,16 @@ describe("模拟服务跑通托拉姆物语", () => {
 	it("启动、输入、观察、暂停、恢复、停止、重新启动", async () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
 		const renderer = new ProbeRenderer();
-		const service = new SimulationService("same-thread");
-		const simulation = await service.createInstance({
+		const service = new SimulationService({ games: { toram: toramGame } });
+		const spec = {
 			input: toramInputDesign,
 			renderer: () => renderer,
 			game: toramGame,
-		});
+			execution: "same-thread",
+		} as const;
+		const simulation = await service.createInteractive(spec);
+		expect(service.interactive).toBe(simulation);
+		await expect(service.createInteractive(spec)).rejects.toThrow("已有交互式模拟");
 		const { lifecycle, input } = simulation;
 		expect(lifecycle.getState()).toBe("Stopped");
 
@@ -92,7 +97,59 @@ describe("模拟服务跑通托拉姆物语", () => {
 		expect(sample?.time.timeMs).toBeLessThan(100);
 
 		await restarted.close();
-		await service.closeInstance(simulation.id);
-		expect(service.getInstance(simulation.id)).toBeNull();
+		await service.closeInteractive();
+		expect(service.interactive).toBeNull();
+	});
+});
+
+describe("批量模拟跑通托拉姆物语", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	const state = { kind: "state", target: "p1", direction: 0.5, strength: 1 } satisfies ToramInput;
+	const skill = { kind: "command", target: "p1", name: "useSkill", args: { skillId: "魔法炮" } } satisfies ToramInput;
+	const dodge = { kind: "command", target: "p1", name: "dodge" } satisfies ToramInput;
+	const task: BatchSimulationTask = {
+		scheme: {
+			gameId: "toram",
+			initialState: {},
+			commands: [
+				{ timeMs: 0, input: state },
+				{ timeMs: 20, input: skill },
+				{ timeMs: 40, input: dodge },
+			],
+		},
+		termination: { maxTimeMs: 100 },
+		recording: ["world.commandCount", "world.inputState"],
+	};
+
+	it("按指令队列连续推进到时间上限，返回变化点序列", async () => {
+		vi.spyOn(console, "log").mockImplementation(() => undefined);
+		const service = new SimulationService({ games: { toram: toramGame } });
+		const record = await service.submitBatch(task);
+
+		// 指令在到期后的下一次采样（16ms 周期）生效
+		expect(record.series).toEqual([
+			{
+				field: "world.commandCount",
+				points: [
+					{ timeMs: 0, value: 0 },
+					{ timeMs: 32, value: 1 },
+					{ timeMs: 48, value: 2 },
+				],
+			},
+			{ field: "world.inputState", points: [{ timeMs: 0, value: { target: "p1", direction: 0.5, strength: 1 } }] },
+		]);
+		expect(record.termination).toEqual({ reason: "maxTime", timeMs: 112 });
+
+		// 同一方案重复运行得到相同记录
+		expect(await service.submitBatch(task)).toEqual(record);
+	});
+
+	it("注册表中没有游戏实现或字段不存在时失败", async () => {
+		const service = new SimulationService({ games: { toram: toramGame } });
+		await expect(service.submitBatch({ ...task, scheme: { ...task.scheme, gameId: "other" } })).rejects.toThrow(
+			"游戏实现注册表中没有: other",
+		);
+		await expect(service.submitBatch({ ...task, recording: ["world.none"] })).rejects.toThrow("状态对象中没有字段");
 	});
 });

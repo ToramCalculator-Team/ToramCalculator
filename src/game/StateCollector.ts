@@ -1,8 +1,5 @@
 import type { GameState, GameTime } from "~/simulator/GameSystem/GameSystem";
-import type {
-	GameObserver,
-	StateObserverDeclaration,
-} from "~/simulator/InteractiveSimulation/GameSystemHost/GameSystemHost";
+import type { GameObserver, StateObserverDeclaration } from "~/simulator/Observer/Observer";
 
 /** 状态采集器读取的游戏系统能力。 */
 export interface StateSource {

@@ -1,11 +1,8 @@
+import type { GameImplementation } from "../GameSystem/GameImplementation";
+import type { ObserverDeclaration } from "../Observer/Observer";
 import { GameInputController, type GameInputDesign } from "./GameInputController/GameInputController";
 import type { GameRenderer, GameRendererFactory } from "./GameRenderer/GameRenderer";
-import {
-	type ExecutionPlacement,
-	type GameImplementation,
-	GameSystemHost,
-	type ObserverDeclaration,
-} from "./GameSystemHost/GameSystemHost";
+import { type ExecutionPlacement, GameSystemHost } from "./GameSystemHost/GameSystemHost";
 import { GameSystemLifecycleController } from "./GameSystemLifecycleController/GameSystemLifecycleController";
 
 /** 一次模拟实例的创建参数。 */

@@ -1,73 +1,10 @@
-import type { GameInputReader, GameState, GameSystem, GameSystemEnvironment } from "~/simulator/GameSystem/GameSystem";
+import type { GameImplementation } from "~/simulator/GameSystem/GameImplementation";
+import type { GameSystem } from "~/simulator/GameSystem/GameSystem";
+import type { GameObserver, ObserverDeclaration } from "~/simulator/Observer/Observer";
 import { HostClock } from "./HostClock/HostClock";
 
 /** 宿主的执行位置。 */
 export type ExecutionPlacement = "same-thread" | "second-thread";
-
-/** 状态观察声明。 */
-export interface StateObserverDeclaration {
-	kind: "state";
-	/** 消费端选择的数据字段。 */
-	selection: readonly string[];
-	/** 采样周期，单位毫秒；真实时间，不随倍速变化。 */
-	samplePeriodMs: number;
-}
-
-/** 事件观察声明。 */
-export interface EventObserverDeclaration {
-	kind: "event";
-	/** 消费端订阅的事件名。 */
-	selection: readonly string[];
-	/** 事件缓冲容量，单位事件数。 */
-	capacity: number;
-}
-
-/** 消费端声明的观察需求。 */
-export type ObserverDeclaration = StateObserverDeclaration | EventObserverDeclaration;
-
-/** 执行端观察者：读取游戏系统状态，按声明采样并写入自己的输出缓冲。 */
-export interface GameObserver {
-	/** 观察者创建并持续写入的输出缓冲。 */
-	readonly output: SharedArrayBuffer;
-
-	/**
-	 * 停止采样并释放观察者。
-	 *
-	 * @returns 观察者资源释放完成的 Promise
-	 */
-	close(): Promise<void>;
-}
-
-/** 一次模拟所需的游戏实现。 */
-export interface GameImplementation {
-	/** 游戏系统的初始状态。 */
-	readonly initialState?: GameState;
-
-	/**
-	 * 创建输入读取端。
-	 *
-	 * @param buffer 输入控制器创建的输入缓冲
-	 * @returns 游戏系统读取输入时使用的读取端
-	 */
-	createInputReader(buffer: SharedArrayBuffer): GameInputReader;
-
-	/**
-	 * 构造游戏系统。
-	 *
-	 * @param environment 宿主时钟、输入读取端与初始状态
-	 * @returns 可被宿主驱动的游戏系统
-	 */
-	createGameSystem(environment: GameSystemEnvironment): GameSystem;
-
-	/**
-	 * 按消费端声明创建观察者。
-	 *
-	 * @param gameSystem 观察者读取状态的游戏系统
-	 * @param declaration 数据选择与发布配置
-	 * @returns 创建了输出缓冲的观察者
-	 */
-	createObserver(gameSystem: GameSystem, declaration: ObserverDeclaration): GameObserver;
-}
 
 /** 观察者创建结果。 */
 export interface ObserverRegistration {

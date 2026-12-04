@@ -26,6 +26,9 @@ class InputSampler extends Reactor {
   // 连续量出口：由成员在采样 tag 上锁存
   private stateOut: OutPort<InputState>;
 
+  // 离散命令出口：每个微步一条
+  private commandOut: OutPort<InputCommand>;
+
   // 离散命令：同 tag 后续微步逐条触发
   private commandAction: Action<InputCommand>;
 

@@ -15,7 +15,7 @@ describe("托拉姆输入缓冲", () => {
 		const controller = new GameInputController(toramInputDesign);
 		const first = createToramInputReader(controller.buffer);
 		const second = createToramInputReader(controller.buffer);
-		expect(first.read()).toBeNull();
+		expect(first.read(0)).toBeNull();
 
 		controller.receive({ kind: "state", target: "p1", direction: 0, strength: 1 } satisfies ToramInput);
 		controller.receive({ kind: "state", target: "p1", direction: Math.PI, strength: 0.5 } satisfies ToramInput);
@@ -34,10 +34,10 @@ describe("托拉姆输入缓冲", () => {
 				{ target: "p1", name: "dodge" },
 			],
 		};
-		const snapshot = first.read();
+		const snapshot = first.read(0);
 		expect(snapshot).toMatchObject(expected);
-		expect(second.read()).toMatchObject(expected);
-		expect(first.read()).toMatchObject({ sequence: (snapshot as { sequence: number }).sequence, commands: [] });
+		expect(second.read(0)).toMatchObject(expected);
+		expect(first.read(0)).toMatchObject({ sequence: (snapshot as { sequence: number }).sequence, commands: [] });
 	});
 
 	it("未知的输入类型抛错", () => {

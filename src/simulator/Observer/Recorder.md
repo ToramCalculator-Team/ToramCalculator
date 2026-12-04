@@ -4,7 +4,7 @@
 
 记录器只用于批量模拟：在一次运行过程中收集选定字段的变化，运行结束时封闭为运行记录。
 
-1. 接收记录声明中的字段列表。
+1. 接收记录声明中的字段列表；字段是统一状态对象的字段路径。
 2. 订阅游戏系统的工作边界通知，每次通知时读取这些字段并记录变化点。
 3. 运行结束时返回每个字段的变化点序列。
 
@@ -15,7 +15,8 @@
 interface ChangePoint {
   /** 变化发生的逻辑时刻，单位毫秒。 */
   timeMs: number;
-  value: number;
+  /** 字段在该时刻的值；可以是数值，也可以是属性的来源构成这类结构化数据。 */
+  value: unknown;
 }
 
 /** 一个字段的记录。 */
@@ -25,8 +26,15 @@ interface FieldSeries {
   points: readonly ChangePoint[];
 }
 
-interface Recorder {
-  /** 游戏系统完成一项逻辑工作时调用。 */
+class Recorder {
+  /**
+   * @param gameSystem 被记录的游戏系统
+   * @param fields 记录声明中的字段路径
+   * @throws 字段不在统一状态对象中时抛出错误
+   */
+  constructor(gameSystem: GameSystem, fields: readonly string[]);
+
+  /** 读取一次全部字段，值有变化的字段追加一个变化点。 */
   sample(): void;
 
   /**
@@ -47,6 +55,10 @@ interface Recorder {
 ### 2. 读取只读状态视图
 
 记录器只读取状态视图。通知发生在状态结算之后，读取不改变状态；接入与否不影响模拟结果。
+
+### 3. 初始状态由任务采样一次
+
+起始时刻没有工作边界通知。任务在 `initialize` 之后调用一次 `sample()`，每个字段的第一个变化点因此是初始值；此后的采样由通知驱动。
 
 ## 使用方式
 

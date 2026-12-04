@@ -1,7 +1,7 @@
 import { Action } from "~/lib/Reactor/core/action";
 import { OutPort } from "~/lib/Reactor/core/port";
 import { Reactor, Timer } from "~/lib/Reactor/core/reactor";
-import { Origin, type TimeValue } from "~/lib/Reactor/core/time";
+import { Origin, type Tag, type TimeValue } from "~/lib/Reactor/core/time";
 
 /** 一次采样读到的输入：连续量取最新值，离散命令逐条消费。 */
 export interface InputSnapshot<TState, TCommand> {
@@ -18,9 +18,10 @@ export interface InputSource<TState, TCommand> {
 	/**
 	 * 读取当前采样点的快照。
 	 *
+	 * @param tag 当前逻辑时间
 	 * @returns 快照；没有可读数据时返回 null
 	 */
-	read(): InputSnapshot<TState, TCommand> | null;
+	read(tag: Tag): InputSnapshot<TState, TCommand> | null;
 }
 
 /**
@@ -33,7 +34,7 @@ export class InputSampler<TState, TCommand> extends Reactor {
 	/** 连续量出口：只在采样到新发布的那个 tag 上有值。 */
 	readonly stateOut = new OutPort<TState>(this);
 
-	// TODO: InputSampler.md 的理想结构里补上 commandOut，并实现文档中的 setSource 与检查点
+	// TODO: 实现 InputSampler.md 中的 setSource 与检查点
 	/** 离散命令出口：每个微步一条。 */
 	readonly commandOut = new OutPort<TCommand>(this);
 
@@ -64,7 +65,7 @@ export class InputSampler<TState, TCommand> extends Reactor {
 			[this.timer],
 			[this.writable(this.stateOut), this.schedulable(this.nextCommand)],
 			function (this, stateOut, nextCommand) {
-				const snapshot = sampler.source.read();
+				const snapshot = sampler.source.read(this.util.getCurrentTag());
 				if (snapshot === null || snapshot.sequence === sampler.lastSequence) {
 					return;
 				}

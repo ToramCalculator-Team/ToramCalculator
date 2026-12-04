@@ -1,65 +1,84 @@
 import { createId } from "@paralleldrive/cuid2";
-import type { ExecutionPlacement } from "../InteractiveSimulation/GameSystemHost/GameSystemHost";
+import {
+	type BatchSimulationTask,
+	type ExperimentRecord,
+	runBatchSimulation,
+} from "../BatchSimulation/BatchSimulation";
+import type { GameImplementationRegistry } from "../GameSystem/GameImplementation";
 import { InteractiveSimulation, type InteractiveSimulationSpec } from "../InteractiveSimulation/InteractiveSimulation";
 
-/** 业务创建一次模拟所需的内容。 */
-export type SimulationConfig = Omit<InteractiveSimulationSpec, "execution">;
+/** 模拟服务的构造配置。 */
+export interface SimulationServiceConfig {
+	/** 游戏实现注册表；批量实验按方案中的标识取得游戏实现。 */
+	readonly games: GameImplementationRegistry;
+}
 
-/** 管理多个模拟实例的创建和销毁。 */
+/**
+ * 模拟系统运行资源的持有者：至多一个交互式模拟，以及批量实验的执行入口。
+ *
+ * 设计见 [SimulationService.md](./SimulationService.md)。
+ */
 export class SimulationService {
-	private readonly instances = new Map<string, InteractiveSimulation>();
+	private current: InteractiveSimulation | null = null;
 
-	constructor(private readonly execution: ExecutionPlacement) {}
+	/** 正在创建交互式模拟；创建完成前同样拒绝第二次创建。 */
+	private creating = false;
+
+	constructor(private readonly config: SimulationServiceConfig) {}
 
 	/**
-	 * 创建并登记一个模拟实例。
+	 * 创建交互式模拟。
 	 *
-	 * @param config 业务提供的模拟内容：输入控制器、渲染器、游戏实现与初始状态
-	 * @returns 游戏系统已装载、处于停止状态的模拟实例
+	 * @param spec 输入控制器、渲染器、游戏实现与执行位置
+	 * @returns 游戏系统处于停止状态的交互式模拟
+	 * @throws 已有交互式模拟时抛出错误
 	 */
-	async createInstance(config: SimulationConfig): Promise<InteractiveSimulation> {
-		const id = createId();
-		if (this.instances.has(id)) throw new Error(`InteractiveSimulation ID 冲突: ${id}`);
+	async createInteractive(spec: InteractiveSimulationSpec): Promise<InteractiveSimulation> {
+		if (this.current !== null || this.creating) {
+			throw new Error("已有交互式模拟；先关闭再创建。");
+		}
+		this.creating = true;
+		try {
+			this.current = await InteractiveSimulation.create(createId(), spec);
+			return this.current;
+		} finally {
+			this.creating = false;
+		}
+	}
 
-		const instance = await InteractiveSimulation.create(id, { ...config, execution: this.execution });
-		this.instances.set(id, instance);
-		return instance;
+	/** 当前交互式模拟；没有时返回 null。 */
+	get interactive(): InteractiveSimulation | null {
+		return this.current;
 	}
 
 	/**
-	 * 按标识取得当前实例。
+	 * 关闭当前交互式模拟。
 	 *
-	 * @param instanceId 模拟实例标识
-	 * @returns 当前实例；实例不存在时返回 null
-	 */
-	getInstance(instanceId: string): InteractiveSimulation | null {
-		return this.instances.get(instanceId) ?? null;
-	}
-
-	/**
-	 * 销毁并移除指定实例。
-	 *
-	 * @param instanceId 模拟实例标识
 	 * @returns 资源释放完成的 Promise
 	 */
-	async closeInstance(instanceId: string): Promise<void> {
-		const instance = this.instances.get(instanceId);
-		if (!instance) return;
-		await instance.dispose();
-		this.instances.delete(instanceId);
+	async closeInteractive(): Promise<void> {
+		const current = this.current;
+		this.current = null;
+		await current?.dispose();
 	}
 
 	/**
-	 * 销毁服务持有的全部实例。
+	 * 提交一个批量实验。
 	 *
-	 * @returns 所有实例资源释放完成的 Promise
+	 * @param task 方案、终止条件与记录声明
+	 * @returns 实验结束后的运行记录
+	 */
+	submitBatch(task: BatchSimulationTask): Promise<ExperimentRecord> {
+		// TODO: 交给 worker 池执行；目前在当前线程运行
+		return runBatchSimulation(task, this.config.games);
+	}
+
+	/**
+	 * 关闭交互式模拟。
+	 *
+	 * @returns 资源释放完成的 Promise
 	 */
 	async dispose(): Promise<void> {
-		const instances = [...this.instances.values()];
-		const results = await Promise.allSettled(instances.map((instance) => instance.dispose()));
-		this.instances.clear();
-		const errors = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
-		if (errors.length === 1) throw errors[0];
-		if (errors.length > 1) throw new AggregateError(errors, "模拟服务关闭时有多个实例释放失败。");
+		await this.closeInteractive();
 	}
 }

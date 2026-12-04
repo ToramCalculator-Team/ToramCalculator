@@ -38,6 +38,7 @@ export class World extends Reactor {
 		const eventBus = new EventBus();
 		this.eventBuses.set("world", eventBus);
 
+		// TODO: 伤害结算以带来源的修饰符写入属性容器，属性的来源构成登记为可观察字段，供记录器按来源收集
 		// TODO: 临时的可观察字段，用于打通观察链路；成员与区域实现后按各自的所有权路径登记字段，并删除这里的字段
 		let latestInputState: ToramInputState | null = null;
 		let commandCount = 0;

@@ -1,6 +1,7 @@
 import { HostClockAlarm } from "~/game/HostClockAlarm";
 import { App } from "~/lib/Reactor/core/reactor";
 import { type Clock, type Tag, TimeValue } from "~/lib/Reactor/core/time";
+import type { EventBus } from "~/runtime/Event/EventBus";
 import type { ClockPort, GameState, GameSystem, GameTime } from "~/simulator/GameSystem/GameSystem";
 
 /** 推进方式与对应的时间来源。 */
@@ -52,6 +53,9 @@ export abstract class ReactorGameSystem extends App implements GameSystem {
 	/** 连续推进：正在一次任务内循环推进，期间的唤醒请求由循环自身承接。 */
 	private sliceRunning = false;
 
+	/** 连续推进：正在启动；期间运行库的推进请求被搁置，使 `initialize` 返回时系统停在起始时刻。 */
+	private starting = false;
+
 	private disposed = false;
 
 	/**
@@ -78,8 +82,25 @@ export abstract class ReactorGameSystem extends App implements GameSystem {
 	}
 
 	public initialize(): void {
+		this.starting = this.clock === undefined;
 		this._start();
+		this.starting = false;
 		this.drainCurrentTime();
+		if (this.clock === undefined) {
+			this.requestSlice();
+		}
+	}
+
+	/**
+	 * 处理下一项工作。
+	 *
+	 * 快速模式下运行库在启动后会立即处理下一个时刻；启动期间搁置这次请求，由 `initialize` 在返回后安排。
+	 */
+	protected override _next(): void {
+		if (this.starting) {
+			return;
+		}
+		super._next();
 	}
 
 	public getLastWorkTime(): GameTime {
@@ -113,6 +134,26 @@ export abstract class ReactorGameSystem extends App implements GameSystem {
 		return () => {
 			this.advanceListeners.delete(listener);
 		};
+	}
+
+	public onEvent(selection: string, listener: (payload: unknown) => void): () => void {
+		const separator = selection.lastIndexOf(".");
+		if (separator <= 0) {
+			throw new Error(`事件选择需要写成"所有权路径.事件名": ${selection}`);
+		}
+		return this.getEventBus(selection.slice(0, separator)).subscribe(selection.slice(separator + 1), (event) =>
+			listener(event.payload),
+		);
+	}
+
+	/**
+	 * 按所有权路径取得对应实体的事件总线；有事件的子类覆盖。
+	 *
+	 * @param path 所有权路径
+	 * @throws 路径没有对应的实体时抛出错误
+	 */
+	protected getEventBus(path: string): EventBus {
+		throw new Error(`所有权路径没有对应的实体: ${path}`);
 	}
 
 	public dispose(): void {
