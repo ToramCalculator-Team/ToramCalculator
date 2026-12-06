@@ -81,7 +81,7 @@ class BatchWorkerPool {
 
 ### 5. 任务在 worker 中执行
 
-任务在 worker 池的一个 worker 中运行。任务与运行记录都是可跨线程传输的纯数据。游戏注册表在 worker 侧装配：应用提供一个 worker 文件，装配注册表后调用 `serveBatchWorker`；主线程只把这个文件的地址交给池。批量任务不占用主线程。
+任务在 worker 池的一个 worker 中运行。任务与运行记录都是可跨线程传输的纯数据。游戏注册表在 worker 侧装配：应用提供一个 worker 文件（`src/worker/batchSimulation.worker.ts`），用游戏注册表调用 `serveBatchWorker`；主线程只把这个文件的地址交给池。批量任务不占用主线程。
 
 ### 6. 确定性任务不重试
 

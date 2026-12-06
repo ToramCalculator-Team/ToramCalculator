@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { gameRegistry } from "~/game/gameRegistry";
 import type { BatchSimulationTask } from "~/simulator/BatchSimulation/BatchSimulation";
+import { serveBatchWorker } from "~/simulator/BatchSimulation/BatchWorker";
 import type { GameRenderer } from "~/simulator/InteractiveSimulation/GameRenderer/GameRenderer";
 import { readStateSample, type StateSample } from "~/simulator/Observer/StateCollector";
 import type { Scheme } from "~/simulator/Scheme/Scheme";
 import { SimulationService } from "~/simulator/SimulationService/SimulationService";
-import { ToramGameSystem } from "./GameSystem";
 import type { ToramInput } from "./Input/ToramInput";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -30,7 +31,42 @@ class ProbeRenderer implements GameRenderer {
 	}
 }
 
-const games = { toram: ToramGameSystem };
+/** worker 替身：在当前线程执行 worker 入口，消息仍经真实的消息通道传递。 */
+class InThreadWorker {
+	onerror: ((event: ErrorEvent) => void) | null = null;
+
+	private port: MessagePort | undefined;
+
+	postMessage(message: { port?: MessagePort }): void {
+		this.port = message.port;
+		(globalThis as unknown as { onmessage: (event: { data: unknown }) => void }).onmessage({ data: message });
+	}
+
+	terminate(): void {
+		this.port?.close();
+	}
+}
+
+let service: SimulationService | undefined;
+
+/** 创建模拟服务；`started` 为 false 时不启动 worker 池。 */
+function createService(started = true): SimulationService {
+	vi.stubGlobal("onmessage", null);
+	vi.stubGlobal("Worker", InThreadWorker);
+	serveBatchWorker(gameRegistry);
+	service = new SimulationService({ games: gameRegistry, batchWorkerUrl: "batchSimulation.worker.js" });
+	if (started) {
+		service.start();
+	}
+	return service;
+}
+
+afterEach(async () => {
+	await service?.dispose();
+	service = undefined;
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
 
 /** 交互式模拟的方案：实时输入只使用游戏标识与初始状态。 */
 const scheme: Scheme = { gameId: "toram", initialState: {}, commands: [] };
@@ -42,12 +78,10 @@ const declaration = {
 } as const;
 
 describe("模拟服务跑通托拉姆物语", () => {
-	afterEach(() => vi.restoreAllMocks());
-
 	it("启动、输入、观察、暂停、恢复、停止、重新启动", async () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
 		const renderer = new ProbeRenderer();
-		const service = new SimulationService({ games });
+		const service = createService();
 		const spec = { renderer: () => renderer, execution: "same-thread" } as const;
 		const simulation = await service.createInteractive(spec);
 		expect(service.interactive).toBe(simulation);
@@ -56,10 +90,10 @@ describe("模拟服务跑通托拉姆物语", () => {
 		expect(lifecycle.getState()).toBe("Stopped");
 
 		// 启动并接入消费端
-		await lifecycle.start({ scheme, input: "live" });
+		await lifecycle.start({ schemes: [scheme], input: "live" });
 		expect(lifecycle.getState()).toBe("Running");
 		const consumer = await simulation.attachConsumer(declaration);
-		expect(renderer.latest()?.values).toEqual([0, null]);
+		expect(renderer.latest()?.rows[0]).toEqual([0, null]);
 
 		// 输入经采样到达世界，再经采集器到达渲染器
 		input.receive({ kind: "state", target: "p1", direction: 0.5, strength: 1 } satisfies ToramInput);
@@ -70,17 +104,17 @@ describe("模拟服务跑通托拉姆物语", () => {
 			args: { skillId: "魔法炮" },
 		} satisfies ToramInput);
 		await wait(60);
-		expect(renderer.latest()?.values).toEqual([1, { target: "p1", direction: 0.5, strength: 1 }]);
+		expect(renderer.latest()?.rows[0]).toEqual([1, { target: "p1", direction: 0.5, strength: 1 }]);
 
 		// 暂停期间写入的输入在恢复后生效
 		await lifecycle.pause();
 		expect(lifecycle.getState()).toBe("Paused");
 		input.receive({ kind: "command", target: "p1", name: "dodge" } satisfies ToramInput);
 		await wait(40);
-		expect(renderer.latest()?.values[0]).toBe(1);
+		expect(renderer.latest()?.rows[0]?.[0]).toBe(1);
 		await lifecycle.resume();
 		await wait(40);
-		expect(renderer.latest()?.values[0]).toBe(2);
+		expect(renderer.latest()?.rows[0]?.[0]).toBe(2);
 
 		// 停止卸载游戏系统；重新启动后从初始状态与逻辑时刻 0 开始，上一次运行的输入不再生效
 		const recorded = await lifecycle.stop();
@@ -105,25 +139,25 @@ describe("模拟服务跑通托拉姆物语", () => {
 		]);
 
 		// 同一份录制在交互式模拟中回放：按宿主时钟推进，输入控制器的输入不进入游戏系统
-		await lifecycle.start({ scheme: recordedScheme, input: "replay" });
+		await lifecycle.start({ schemes: [recordedScheme], input: "replay" });
 		const replaying = await simulation.attachConsumer(declaration);
-		expect(renderer.latest()?.values).toEqual([0, null]);
+		expect(renderer.latest()?.rows[0]).toEqual([0, null]);
 		input.receive({ kind: "command", target: "p1", name: "guard" } satisfies ToramInput);
 		await wait((recorded.at(-1)?.timeMs ?? 0) + 60);
-		expect(renderer.latest()?.values).toEqual([2, { target: "p1", direction: 0.5, strength: 1 }]);
+		expect(renderer.latest()?.rows[0]).toEqual([2, { target: "p1", direction: 0.5, strength: 1 }]);
 		expect(await lifecycle.stop()).toEqual(recorded);
 		await replaying.close();
 
-		await lifecycle.start({ scheme, input: "live" });
+		await lifecycle.start({ schemes: [scheme], input: "live" });
 		const restarted = await simulation.attachConsumer(declaration);
 		await wait(40);
-		expect(renderer.latest()).toMatchObject({ sequence: 1, time: { timeMs: 0 }, values: [0, null] });
+		expect(renderer.latest()).toMatchObject({ sequence: 1, times: [{ timeMs: 0 }], rows: [[0, null]] });
 
 		input.receive({ kind: "command", target: "p1", name: "guard" } satisfies ToramInput);
 		await wait(40);
 		const sample = renderer.latest();
-		expect(sample?.values[0]).toBe(1);
-		expect(sample?.time.timeMs).toBeLessThan(100);
+		expect(sample?.rows[0]?.[0]).toBe(1);
+		expect(sample?.times[0]?.timeMs).toBeLessThan(100);
 
 		await restarted.close();
 		await service.closeInteractive();
@@ -132,8 +166,6 @@ describe("模拟服务跑通托拉姆物语", () => {
 });
 
 describe("批量模拟跑通托拉姆物语", () => {
-	afterEach(() => vi.restoreAllMocks());
-
 	const state = { kind: "state", target: "p1", direction: 0.5, strength: 1 } satisfies ToramInput;
 	const skill = { kind: "command", target: "p1", name: "useSkill", args: { skillId: "魔法炮" } } satisfies ToramInput;
 	const dodge = { kind: "command", target: "p1", name: "dodge" } satisfies ToramInput;
@@ -153,7 +185,7 @@ describe("批量模拟跑通托拉姆物语", () => {
 
 	it("按指令队列连续推进，返回变化点序列", async () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const service = new SimulationService({ games });
+		const service = createService();
 		const record = await service.submitBatch(task);
 
 		// 每条指令在它的时刻生效
@@ -176,10 +208,18 @@ describe("批量模拟跑通托拉姆物语", () => {
 	});
 
 	it("注册表中没有方案的游戏标识或字段不存在时失败", async () => {
-		const service = new SimulationService({ games });
+		const service = createService();
 		await expect(service.submitBatch({ ...task, scheme: { ...task.scheme, gameId: "other" } })).rejects.toThrow(
 			"游戏注册表中没有: other",
 		);
 		await expect(service.submitBatch({ ...task, recording: ["world.none"] })).rejects.toThrow("状态对象中没有字段");
+
+		// 失败的任务不影响后续任务
+		expect((await service.submitBatch(task)).termination).toEqual({ reason: "workExhausted", timeMs: 40 });
+	});
+
+	it("服务启动之前提交批量实验时失败", async () => {
+		const service = createService(false);
+		await expect(service.submitBatch(task)).rejects.toThrow("尚未启动");
 	});
 });

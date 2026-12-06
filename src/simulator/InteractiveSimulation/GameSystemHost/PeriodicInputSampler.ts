@@ -12,6 +12,9 @@ export interface PeriodicInputSamplerOptions {
 	readonly recording: TimedCommand[];
 }
 
+/** 没有输入的一批。 */
+const EMPTY_BATCH: GameInputBatch = { state: undefined, commands: [] };
+
 /**
  * 周期采集器：读取实时输入的输入模块。
  *
@@ -26,11 +29,11 @@ export class PeriodicInputSampler implements GameInputModule {
 
 	private readonly recording: TimedCommand[];
 
-	/** 最近一次采样的批次序号；尚未采样时为 -1。 */
-	private latestIndex = -1;
+	/** 已采样的批次数：序号小于它的批次内容已经确定。 */
+	private sampledCount = 0;
 
-	/** 最近一次采样读到的一批输入。 */
-	private latest: GameInputBatch = { state: undefined, commands: [] };
+	/** 采到输入的批次，按序号保存；其余已采样的批次没有输入。 */
+	private readonly sampled = new Map<number, GameInputBatch>();
 
 	/**
 	 * @param options 输入缓冲、采样周期与输入录制
@@ -47,14 +50,23 @@ export class PeriodicInputSampler implements GameInputModule {
 	}
 
 	read(index: number): GameInputBatch {
-		// 这一批已经由先到达这个时刻的游戏系统采到
-		if (index === this.latestIndex) {
-			return this.latest;
+		if (index > this.sampledCount) {
+			throw new Error(`周期采集器按序号逐批读取: 已采样 ${this.sampledCount} 批，收到第 ${index} 批的读取。`);
 		}
-		if (index !== this.latestIndex + 1) {
-			throw new Error(`周期采集器按序号逐批读取: 最近采到第 ${this.latestIndex} 批，收到第 ${index} 批的读取。`);
+		// 序号小于已采样批次数的批次，已经由先到达这个时刻的游戏系统采到
+		if (index === this.sampledCount) {
+			this.sample(index);
 		}
+		return this.sampled.get(index) ?? EMPTY_BATCH;
+	}
+
+	/** 读取输入缓冲，把读到的输入确定为这一批的内容并记入输入录制。 */
+	private sample(index: number): void {
 		const batch = this.reader.read();
+		this.sampledCount = index + 1;
+		if (batch.state === undefined && batch.commands.length === 0) {
+			return;
+		}
 		const timeMs = this.timeMsOf(index);
 		if (batch.state !== undefined) {
 			this.recording.push({ timeMs, input: { ...batch.state, kind: "state" } });
@@ -62,8 +74,6 @@ export class PeriodicInputSampler implements GameInputModule {
 		for (const command of batch.commands) {
 			this.recording.push({ timeMs, input: { ...command, kind: "command" } });
 		}
-		this.latestIndex = index;
-		this.latest = batch;
-		return batch;
+		this.sampled.set(index, batch);
 	}
 }

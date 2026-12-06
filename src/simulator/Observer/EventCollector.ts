@@ -6,6 +6,8 @@ export type EventSource = Pick<GameSystem, "onEvent" | "getLastWorkTime" | "onAd
 
 /** 一条事件记录。 */
 export interface EventRecord {
+	/** 方案序号：事件来自方案列表中的第几个方案的游戏系统。 */
+	readonly scheme: number;
 	/** 事件的选择写法：所有权路径加事件名。 */
 	readonly name: string;
 	/** 事件负载。 */
@@ -35,7 +37,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /**
- * 事件采集器：按声明订阅各反应器总线上的事件，按发生顺序写入事件缓冲，在逻辑时刻完成时提交。
+ * 事件采集器：按声明订阅全部游戏系统的事件，按发生顺序写入事件缓冲，在逻辑时刻完成时提交。
  *
  * 选择的写法是所有权路径加事件名，最后一段是事件名：`campA.team[1].player[1].damaged`。
  *
@@ -57,21 +59,27 @@ export class EventCollector implements GameObserver {
 	private written = 0;
 
 	/**
-	 * @param source 被观察的游戏系统
+	 * @param sources 被观察的游戏系统，每个方案一个，顺序与方案列表一致
 	 * @param declaration 订阅的事件与缓冲容量
 	 * @throws 选择中的路径没有对应的实体时抛出错误
 	 */
 	constructor(
-		private readonly source: EventSource,
+		sources: readonly EventSource[],
 		private readonly declaration: EventObserverDeclaration,
 	) {
 		this.output = new SharedArrayBuffer(HEADER_BYTES + declaration.capacity * SLOT_BYTES);
 		this.header = new Int32Array(this.output, 0, 3);
 		this.view = new DataView(this.output);
-		this.cancels = [source.onAdvance(() => this.commit())];
+		this.cancels = sources.map((source) => source.onAdvance(() => this.commit()));
 		try {
-			for (const selection of declaration.selection) {
-				this.cancels.push(source.onEvent(selection, (payload) => this.receive(selection, payload)));
+			for (const [scheme, source] of sources.entries()) {
+				for (const selection of declaration.selection) {
+					this.cancels.push(
+						source.onEvent(selection, (payload) =>
+							this.receive({ scheme, name: selection, payload, time: source.getLastWorkTime() }),
+						),
+					);
+				}
 			}
 		} catch (error) {
 			// 选择有误时不留下任何订阅
@@ -87,14 +95,13 @@ export class EventCollector implements GameObserver {
 	}
 
 	/** 接收一条匹配的事件，写入下一个事件槽。 */
-	private receive(name: string, payload: unknown): void {
+	private receive(record: EventRecord): void {
 		if (Atomics.load(this.header, FAILED) === 1) {
 			return;
 		}
-		const record: EventRecord = { name, payload, time: this.source.getLastWorkTime() };
 		const bytes = encoder.encode(JSON.stringify(record));
 		if (bytes.length > SLOT_TEXT_BYTES) {
-			this.fail(`事件 ${name} 的记录为 ${bytes.length} 字节，超出事件槽的 ${SLOT_TEXT_BYTES} 字节`);
+			this.fail(`事件 ${record.name} 的记录为 ${bytes.length} 字节，超出事件槽的 ${SLOT_TEXT_BYTES} 字节`);
 			return;
 		}
 		if (this.written - Atomics.load(this.header, CONSUMED) >= this.declaration.capacity) {

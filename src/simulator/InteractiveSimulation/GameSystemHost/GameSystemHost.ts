@@ -36,8 +36,8 @@ export type InputSource = "live" | "replay";
 
 /** 一次运行的启动参数。 */
 export interface GameSystemStartOptions {
-	/** 方案：游戏标识与初始状态；回放时还使用它的输入指令队列。 */
-	readonly scheme: Scheme;
+	/** 方案列表：游戏标识相同，每个方案装载一个游戏系统；回放时使用它们共用的输入指令队列。 */
+	readonly schemes: readonly Scheme[];
 	/** 输入来源。 */
 	readonly input: InputSource;
 }
@@ -60,7 +60,8 @@ export class GameSystemHost {
 
 	private nextObserverId = 1;
 
-	private gameSystem: GameSystem | undefined;
+	/** 已装载的游戏系统，顺序与启动时的方案列表一致。 */
+	private gameSystems: GameSystem[] = [];
 
 	/** 本次运行的输入录制：输入模块给出的每项输入与它的时刻。 */
 	private recording: readonly TimedCommand[] = [];
@@ -88,34 +89,51 @@ export class GameSystemHost {
 	}
 
 	/**
-	 * 按方案装载游戏系统并启动逻辑时间。
+	 * 按方案列表装载游戏系统并启动逻辑时间。
 	 *
-	 * @param options 方案与输入来源
+	 * 全部游戏系统共用一份时钟与一个输入模块。
+	 *
+	 * @param options 方案列表与输入来源
 	 * @returns 执行端确认完成的 Promise
-	 * @throws 游戏系统已装载、注册表中没有方案的游戏标识，或回放的输入指令队列不合法时抛出错误
+	 * @throws 游戏系统已装载、方案列表为空、方案的游戏标识不一致或不在注册表中，
+	 *   或回放的输入指令队列不一致、不合法时抛出错误
 	 */
 	async start(options: GameSystemStartOptions): Promise<void> {
 		this.assertActive();
-		if (this.gameSystem !== undefined) {
+		if (this.clock !== undefined) {
 			throw new Error("游戏系统已装载；先停止再启动。");
 		}
-		const { scheme } = options;
-		const Game = this.games[scheme.gameId];
-		if (Game === undefined) {
-			throw new Error(`游戏注册表中没有: ${scheme.gameId}`);
+		const { schemes } = options;
+		const first = schemes[0];
+		if (first === undefined) {
+			throw new Error("启动需要至少一个方案。");
 		}
-		const { input, recording } = this.createInput(options);
-		// TODO: 多方案对比：按方案列表装载多个游戏系统，共用这一份时钟与这一个输入模块
+		const other = schemes.find((scheme) => scheme.gameId !== first.gameId);
+		if (other !== undefined) {
+			throw new Error(`同一次运行的方案需要属于同一个游戏: ${first.gameId} 与 ${other.gameId}`);
+		}
+		const Game = this.games[first.gameId];
+		if (Game === undefined) {
+			throw new Error(`游戏注册表中没有: ${first.gameId}`);
+		}
+		const { input, recording } = this.createInput(options, first);
 		const clock = new HostClock();
-		let gameSystem: GameSystem;
+		const gameSystems: GameSystem[] = [];
 		try {
-			gameSystem = new Game({ mode: "FixedStep", clock, input, initialState: scheme.initialState });
+			for (const scheme of schemes) {
+				gameSystems.push(new Game({ mode: "FixedStep", clock, input, initialState: scheme.initialState }));
+			}
 		} catch (error) {
+			for (const gameSystem of gameSystems) {
+				gameSystem.dispose();
+			}
 			clock.dispose();
 			throw error;
 		}
-		gameSystem.initialize();
-		this.gameSystem = gameSystem;
+		for (const gameSystem of gameSystems) {
+			gameSystem.initialize();
+		}
+		this.gameSystems = gameSystems;
 		this.clock = clock;
 		this.recording = recording;
 		clock.resume();
@@ -166,11 +184,11 @@ export class GameSystemHost {
 	 */
 	async addObserver(declaration: ObserverDeclaration): Promise<ObserverRegistration> {
 		this.assertActive();
-		const gameSystem = this.requireGameSystem();
+		const clock = this.requireClock();
 		const observer =
 			declaration.kind === "state"
-				? new StateCollector(gameSystem, this.requireClock(), declaration)
-				: new EventCollector(gameSystem, declaration);
+				? new StateCollector(this.gameSystems, clock, declaration)
+				: new EventCollector(this.gameSystems, declaration);
 		const observerId = this.nextObserverId;
 		this.nextObserverId += 1;
 		this.observers.set(observerId, observer);
@@ -205,14 +223,25 @@ export class GameSystemHost {
 	 * 按输入来源创建这次运行的输入模块，并给出输入录制。
 	 *
 	 * 一次运行只有一个输入模块，全部游戏系统从它读到相同的输入。
-	 * 实时输入的录制由周期采集器逐项追加；回放的录制就是方案的输入指令队列。
+	 * 实时输入的录制由周期采集器逐项追加；回放的录制就是方案共用的输入指令队列。
+	 *
+	 * @param options 方案列表与输入来源
+	 * @param first 方案列表的第一个方案
+	 * @throws 回放的方案没有共用同一份输入指令队列时抛出错误
 	 */
-	private createInput(options: GameSystemStartOptions): {
+	private createInput(
+		options: GameSystemStartOptions,
+		first: Scheme,
+	): {
 		input: GameInputModule;
 		recording: readonly TimedCommand[];
 	} {
 		if (options.input === "replay") {
-			const { commands } = options.scheme;
+			const { commands } = first;
+			const text = JSON.stringify(commands);
+			if (options.schemes.some((scheme) => scheme.commands !== commands && JSON.stringify(scheme.commands) !== text)) {
+				throw new Error("回放的方案需要共用同一份输入指令队列。");
+			}
 			return { input: new InputReplayer(commands), recording: commands };
 		}
 		const recording: TimedCommand[] = [];
@@ -226,15 +255,17 @@ export class GameSystemHost {
 
 	/** 停住并释放时钟，关闭观察者，卸载游戏系统。 */
 	private async unload(): Promise<void> {
-		const { clock, gameSystem } = this;
+		const { clock, gameSystems } = this;
 		this.clock = undefined;
-		this.gameSystem = undefined;
+		this.gameSystems = [];
 		this.recording = [];
 		clock?.pause();
 		try {
 			await this.closeObservers();
 		} finally {
-			gameSystem?.dispose();
+			for (const gameSystem of gameSystems) {
+				gameSystem.dispose();
+			}
 			clock?.dispose();
 		}
 	}
@@ -244,13 +275,6 @@ export class GameSystemHost {
 			throw new Error("游戏系统未装载；先启动。");
 		}
 		return this.clock;
-	}
-
-	private requireGameSystem(): GameSystem {
-		if (this.gameSystem === undefined) {
-			throw new Error("游戏系统未装载；先启动。");
-		}
-		return this.gameSystem;
 	}
 
 	private async closeObservers(): Promise<void> {

@@ -34,11 +34,12 @@ export interface GameInputModule {
 	timeMsOf(index: number): number | null;
 
 	/**
-	 * 读取一批输入。游戏系统在逻辑时间到达这一批的时刻时调用，并按序号逐批读取。
+	 * 读取一批输入。游戏系统在逻辑时间到达这一批的时刻时调用，并按序号逐批读取；
+	 * 同一批被多个游戏系统读取时内容相同。
 	 *
 	 * @param index 批次序号
 	 * @returns 这一批的状态与命令
-	 * @throws 没有这一批，或读取没有按序号逐批进行时抛出错误
+	 * @throws 没有这一批，或这一批之前的批次尚未被读取时抛出错误
 	 */
 	read(index: number): GameInputBatch;
 }

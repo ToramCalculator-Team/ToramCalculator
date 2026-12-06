@@ -5,6 +5,7 @@ import { HostClock } from "~/simulator/InteractiveSimulation/GameSystemHost/Host
 import { PeriodicInputSampler } from "~/simulator/InteractiveSimulation/GameSystemHost/PeriodicInputSampler";
 import { readEvents } from "~/simulator/Observer/EventCollector";
 import { readStateSample } from "~/simulator/Observer/StateCollector";
+import type { Scheme } from "~/simulator/Scheme/Scheme";
 import { ToramGameSystem } from "./GameSystem";
 import type { ToramInput } from "./Input/ToramInput";
 
@@ -12,8 +13,10 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const games = { toram: ToramGameSystem };
 
+const scheme: Scheme = { gameId: "toram", initialState: {}, commands: [] };
+
 /** 实时输入的启动参数。 */
-const live = { scheme: { gameId: "toram", initialState: {}, commands: [] }, input: "live" } as const;
+const live = { schemes: [scheme], input: "live" } as const;
 
 describe("世界的可观察字段", () => {
 	afterEach(() => vi.restoreAllMocks());
@@ -87,15 +90,15 @@ describe("控制器到状态采集器", () => {
 		});
 
 		const initial = readStateSample(output);
-		expect(initial).toMatchObject({ sequence: 1, values: [0, null] });
+		expect(initial).toMatchObject({ sequence: 1, rows: [[0, null]] });
 
 		controller.receive({ kind: "state", target: "p1", direction: 1.5, strength: 1 } satisfies ToramInput);
 		controller.receive({ kind: "command", target: "p1", name: "dodge" } satisfies ToramInput);
 		await wait(60);
 
 		const latest = readStateSample(output, 1);
-		expect(latest?.values).toEqual([1, { target: "p1", direction: 1.5, strength: 1 }]);
-		expect(latest?.time.timeMs).toBeGreaterThan(0);
+		expect(latest?.rows).toEqual([[1, { target: "p1", direction: 1.5, strength: 1 }]]);
+		expect(latest?.times[0]?.timeMs).toBeGreaterThan(0);
 
 		// 状态没有变化：发布号不变，读不到新样本
 		await wait(30);
@@ -109,7 +112,7 @@ describe("控制器到状态采集器", () => {
 
 		await host.resume();
 		await wait(40);
-		expect(readStateSample(output, latest?.sequence)?.values[0]).toBe(2);
+		expect(readStateSample(output, latest?.sequence)?.rows[0]?.[0]).toBe(2);
 		await host.dispose();
 	});
 
@@ -193,6 +196,74 @@ describe("控制器到事件采集器", () => {
 		expect(error).toHaveBeenCalledWith(expect.stringContaining("事件缓冲已满"));
 		expect(readEvents(output).map((event) => (event.payload as { name: string }).name)).toEqual(["a", "b"]);
 		expect(() => readEvents(output)).toThrow("事件缓冲容量不足");
+		await host.dispose();
+	});
+});
+
+describe("多方案", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	async function createHost() {
+		vi.spyOn(console, "log").mockImplementation(() => undefined);
+		const controller = new GameInputController();
+		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
+		return { controller, host };
+	}
+
+	it("每个方案一个游戏系统：共用时钟与输入，样本每个方案一行，每项输入只录制一次", async () => {
+		const { controller, host } = await createHost();
+		await host.start({ schemes: [scheme, scheme, scheme], input: "live" });
+		const state = await host.addObserver({ kind: "state", selection: ["world.commandCount"], samplePeriodMs: 8 });
+		const events = await host.addObserver({ kind: "event", selection: ["world.commandReceived"], capacity: 8 });
+		expect(readStateSample(state.output)).toMatchObject({ rows: [[0], [0], [0]] });
+
+		controller.receive({ kind: "command", target: "p1", name: "dodge" } satisfies ToramInput);
+		controller.receive({ kind: "command", target: "p1", name: "guard" } satisfies ToramInput);
+		await wait(60);
+
+		const sample = readStateSample(state.output);
+		expect(sample?.rows).toEqual([[2], [2], [2]]);
+		expect(sample?.times).toHaveLength(3);
+
+		// 每个游戏系统各发布自己的事件，记录带方案序号
+		const records = readEvents(events.output);
+		for (const index of [0, 1, 2]) {
+			const own = records.filter((record) => record.scheme === index);
+			expect(own.map((record) => (record.payload as { name: string }).name)).toEqual(["dodge", "guard"]);
+			expect(own.map((record) => record.time)).toEqual(records.slice(0, 2).map((record) => record.time));
+		}
+
+		const recording = await host.stop();
+		expect(recording.map((command) => command.input)).toEqual([
+			{ kind: "command", target: "p1", name: "dodge" },
+			{ kind: "command", target: "p1", name: "guard" },
+		]);
+
+		// 回放：全部方案共用录制下来的输入指令队列
+		const recorded = { ...scheme, commands: recording };
+		await host.start({ schemes: [recorded, recorded], input: "replay" });
+		const replayed = await host.addObserver({ kind: "state", selection: ["world.commandCount"], samplePeriodMs: 8 });
+		await wait((recording.at(-1)?.timeMs ?? 0) + 60);
+		expect(readStateSample(replayed.output)?.rows).toEqual([[2], [2]]);
+		await host.dispose();
+	});
+
+	it("方案列表为空、游戏标识不一致或回放的指令队列不一致时启动失败", async () => {
+		const { host } = await createHost();
+		await expect(host.start({ schemes: [], input: "live" })).rejects.toThrow("启动需要至少一个方案");
+		await expect(host.start({ schemes: [scheme, { ...scheme, gameId: "other" }], input: "live" })).rejects.toThrow(
+			"同一次运行的方案需要属于同一个游戏: toram 与 other",
+		);
+		const dodge: Scheme = {
+			...scheme,
+			commands: [{ timeMs: 16, input: { kind: "command", target: "p1", name: "dodge" } }],
+		};
+		await expect(host.start({ schemes: [scheme, dodge], input: "replay" })).rejects.toThrow(
+			"回放的方案需要共用同一份输入指令队列",
+		);
+
+		// 启动失败后宿主仍处于未装载状态
+		await host.start(live);
 		await host.dispose();
 	});
 });

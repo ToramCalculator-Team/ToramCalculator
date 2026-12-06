@@ -2,7 +2,7 @@
 
 ## 模块职责
 
-状态采集器把游戏系统的统一状态对象按选择的字段投影成样本，写入自己的输出缓冲，交给消费端读取。
+状态采集器主要负责把游戏系统的最新状态交付给消费端。
 
 1. 按声明的采样周期读取。
 2. 每次采样取逻辑时刻，对连续量按分段参数求值，离散量直接取值。
@@ -24,13 +24,13 @@ interface StateObserverDeclaration {
 }
 
 /** 一份样本。 */
-interface Sample {
-  /** 每个运行中的方案占一行，字段顺序与选择一致。 */
+interface StateSample {
+  /** 发布号，每写出一份样本递增。 */
+  sequence: number;
+  /** 每个方案占一行，顺序与方案列表一致；行内的字段顺序与选择一致。 */
   rows: readonly (readonly unknown[])[];
   /** 每行对应采样时的求值时刻与同刻序号。 */
   times: readonly GameTime[];
-  /** 发布号，每写出一份样本递增。 */
-  sequence: number;
 }
 
 class StateCollector implements GameObserver {
@@ -73,6 +73,10 @@ class StateCollector implements GameObserver {
 ### 7. 只读
 
 采集器只读取统一状态对象，不写入，不安排推进。接入与移除都不改变状态与推进顺序。
+
+### 8. 写出失败时停止采集
+
+输出缓冲的容量按方案数分配。样本超出容量说明选择的字段过多，属于装配错误；采集器停止采样并抛出错误。
 
 ## 已知代价
 
