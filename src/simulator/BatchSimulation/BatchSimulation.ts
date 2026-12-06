@@ -1,4 +1,5 @@
-import type { GameImplementationRegistry } from "../GameSystem/GameImplementation";
+import type { GameRegistry } from "../GameSystem/GameSystem";
+import { InputReplayer } from "../GameSystem/InputReplayer";
 import { type FieldSeries, Recorder } from "../Observer/Recorder";
 import {
 	type TerminationConditions,
@@ -31,23 +32,20 @@ export interface ExperimentRecord {
  * 设计见 [BatchSimulation.md](./BatchSimulation.md)。
  *
  * @param task 方案、终止条件与记录声明
- * @param games 游戏实现注册表
+ * @param games 游戏注册表
  * @returns 运行记录
- * @throws 注册表中没有方案的游戏实现标识时抛出错误
+ * @throws 注册表中没有方案的游戏标识时抛出错误
  */
-export async function runBatchSimulation(
-	task: BatchSimulationTask,
-	games: GameImplementationRegistry,
-): Promise<ExperimentRecord> {
+export async function runBatchSimulation(task: BatchSimulationTask, games: GameRegistry): Promise<ExperimentRecord> {
 	const { scheme } = task;
-	const game = games[scheme.gameId];
-	if (game === undefined) {
-		throw new Error(`游戏实现注册表中没有: ${scheme.gameId}`);
+	const Game = games[scheme.gameId];
+	if (Game === undefined) {
+		throw new Error(`游戏注册表中没有: ${scheme.gameId}`);
 	}
 
-	const gameSystem = game.createGameSystem({
+	const gameSystem = new Game({
 		mode: "Continuous",
-		input: game.createScriptedInputReader(scheme.commands),
+		input: new InputReplayer(scheme.commands),
 		initialState: scheme.initialState,
 	});
 	let termination: TerminationObserver | undefined;

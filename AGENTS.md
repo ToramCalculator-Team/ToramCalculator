@@ -62,6 +62,6 @@
 ## 文档与 ADR
 
 项目级 ADR 位于 `docs/decisions/`，覆盖应用层、引擎、数据层和跨层契约。
-评估、创建、修订、取代、整理或审计 ADR 时，必须先读取并遵守 `.agents/skills/architecture-decision-governance/SKILL.md`。
+ADR 的结构遵循 `docs/decisions/0000-template.md`。
 `docs/plans/` 只保存尚未完成的实施计划；计划执行完成后直接删除，不提交到 Git 历史。长期有效的领域事实、架构决策和代码契约分别迁移到概念文档、ADR 和代码。
 修改 `src/engine/` 时同时遵守 `src/engine/AGENTS.md`。引擎历史文档通过 `src/engine/document/` 保留。

@@ -1,37 +1,22 @@
-/** 输入控制器的构造配置。 */
-export interface GameInputDesign {
-	/**
-	 * 创建输入缓冲。
-	 *
-	 * @returns 可供输入控制器与宿主共享的输入缓冲
-	 */
-	createBuffer(): SharedArrayBuffer;
+import type { GameInput } from "../../GameSystem/GameInputModule";
+import { createInputBuffer, type InputBufferCapacity, writeInput } from "./InputBuffer";
 
-	/**
-	 * 把一份输入写入输入缓冲。
-	 *
-	 * @param buffer 输入控制器创建的输入缓冲
-	 * @param input 用户操作或游戏指令
-	 */
-	write(buffer: SharedArrayBuffer, input: unknown): void;
-}
+/** 输入缓冲的容量。 */
+const CAPACITY: InputBufferCapacity = { stateBytes: 1024, commandLogBytes: 1024 * 1024 };
 
 /** 接收用户输入并发布到输入缓冲的控制器。 */
 export class GameInputController {
 	/** 输入缓冲，创建时交给宿主。 */
-	readonly buffer: SharedArrayBuffer;
-
-	constructor(private readonly design: GameInputDesign) {
-		this.buffer = design.createBuffer();
-	}
+	readonly buffer: SharedArrayBuffer = createInputBuffer(CAPACITY);
 
 	/**
 	 * 接收一项用户输入并写入输入缓冲。
 	 *
-	 * @param input 用户操作或游戏指令
+	 * @param input 一项输入：状态或命令
+	 * @throws 输入类型未知、状态超出状态槽容量或命令日志已满时抛出错误
 	 */
-	receive(input: unknown): void {
-		this.design.write(this.buffer, input);
+	receive(input: GameInput): void {
+		writeInput(this.buffer, input);
 	}
 
 	/** 释放输入缓冲。 */

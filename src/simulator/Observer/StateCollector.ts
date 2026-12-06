@@ -1,14 +1,8 @@
-import type { GameState, GameTime } from "~/simulator/GameSystem/GameSystem";
-import type { GameObserver, StateObserverDeclaration } from "~/simulator/Observer/Observer";
+import type { ClockPort, GameSystem, GameTime } from "../GameSystem/GameSystem";
+import type { GameObserver, StateObserverDeclaration } from "./Observer";
 
 /** 状态采集器读取的游戏系统能力。 */
-export interface StateSource {
-	/** 统一状态对象。 */
-	readonly state: GameState;
-
-	/** 系统当前所处的时刻：随时钟前进，以下一项工作的时刻为上界。 */
-	getCurrentTime(): GameTime;
-}
+export type StateSource = Pick<GameSystem, "state" | "getLastWorkTime" | "getNextWorkTime">;
 
 /** 一份样本。 */
 export interface StateSample {
@@ -40,9 +34,9 @@ const decoder = new TextDecoder();
 /**
  * 状态采集器：按声明的采样周期读取选中字段，有变化时把最新样本写入输出缓冲。
  *
- * 设计见 [StateCollector.md](../simulator/Observer/StateCollector.md)。
+ * 设计见 [StateCollector.md](./StateCollector.md)。
  */
-// TODO: 约定连续字段的分段参数形状，采样时用 getCurrentTime() 对连续量求值；目前所有字段直接取值
+// TODO: 约定连续字段的分段参数形状，采样时用求值时刻对连续量求值；目前所有字段直接取值
 // TODO: 多方案对比接入后，样本改为每个方案一行，与 StateCollector.md 的 rows / times 一致
 // TODO: 采样定时器改为可注入的真实时间源，测试不再依赖真实等待
 export class StateCollector implements GameObserver {
@@ -57,11 +51,13 @@ export class StateCollector implements GameObserver {
 
 	/**
 	 * @param source 被观察的游戏系统
+	 * @param clock 驱动该游戏系统的宿主时钟
 	 * @param declaration 字段选择与采样周期
 	 * @throws 选择了状态对象中不存在的字段时抛出错误
 	 */
 	constructor(
 		private readonly source: StateSource,
+		private readonly clock: Pick<ClockPort, "nowMs">,
 		private readonly declaration: StateObserverDeclaration,
 	) {
 		for (const path of declaration.selection) {
@@ -84,7 +80,7 @@ export class StateCollector implements GameObserver {
 			return;
 		}
 		const version = Atomics.load(this.header, VERSION);
-		const sample: StateSample = { sequence: version / 2 + 1, time: this.source.getCurrentTime(), values };
+		const sample: StateSample = { sequence: version / 2 + 1, time: this.evaluationTime(), values };
 		const bytes = encoder.encode(JSON.stringify(sample));
 		if (bytes.length > SAMPLE_CAPACITY) {
 			clearInterval(this.timer);
@@ -95,6 +91,20 @@ export class StateCollector implements GameObserver {
 		Atomics.store(this.header, LENGTH, bytes.length);
 		Atomics.store(this.header, VERSION, version + 2);
 		this.lastValues = valuesText;
+	}
+
+	/**
+	 * 求值时刻：时钟当前时刻，以下一项工作的时刻为上界。
+	 *
+	 * 时钟越过尚未处理的工作时，状态只在下一项工作的时刻之前有效。
+	 * 时钟仍停在上一项工作的时刻时，沿用该项工作的同刻序号。
+	 */
+	private evaluationTime(): GameTime {
+		const lastWork = this.source.getLastWorkTime();
+		const nextWork = this.source.getNextWorkTime();
+		const nowMs = this.clock.nowMs();
+		const timeMs = nextWork === null ? nowMs : Math.min(nowMs, nextWork.timeMs);
+		return timeMs > lastWork.timeMs ? { timeMs, cursor: 0 } : lastWork;
 	}
 }
 

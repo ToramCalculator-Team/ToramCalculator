@@ -1,8 +1,8 @@
-import type { ObservableState } from "~/game/ObservableState";
 import { InPort } from "~/lib/Reactor/core/port";
 import { Reactor } from "~/lib/Reactor/core/reactor";
 import { EventBus } from "~/runtime/Event/EventBus";
 import type { GameState } from "~/simulator/GameSystem/GameSystem";
+import type { ObservableState } from "~/simulator/GameSystem/ObservableState";
 import type { ToramInputCommand, ToramInputState } from "../Input/ToramInput";
 
 /**
@@ -12,8 +12,8 @@ import type { ToramInputCommand, ToramInputState } from "../Input/ToramInput";
  */
 // TODO: 旧的 World.ts 移除后，本文件改名为 World.ts
 export class World extends Reactor {
-	/** 控制器输入的连续量：在采样到新发布的 tag 上有值。 */
-	readonly inputState = new InPort<ToramInputState | null>(this);
+	/** 控制器输入的连续量：在输入反应器发布状态的 tag 上有值。 */
+	readonly inputState = new InPort<ToramInputState>(this);
 
 	/** 控制器输入的离散命令：每个微步一条。 */
 	readonly inputCommand = new InPort<ToramInputCommand>(this);

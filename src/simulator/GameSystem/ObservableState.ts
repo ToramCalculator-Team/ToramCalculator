@@ -1,4 +1,4 @@
-import type { GameState } from "~/simulator/GameSystem/GameSystem";
+import type { GameState } from "./GameSystem";
 
 /**
  * 统一状态对象的构造器。

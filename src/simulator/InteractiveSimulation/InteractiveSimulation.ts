@@ -1,18 +1,15 @@
-import type { GameImplementation } from "../GameSystem/GameImplementation";
+import type { GameRegistry } from "../GameSystem/GameSystem";
 import type { ObserverDeclaration } from "../Observer/Observer";
-import { GameInputController, type GameInputDesign } from "./GameInputController/GameInputController";
+import type { TimedCommand } from "../Scheme/Scheme";
+import { GameInputController } from "./GameInputController/GameInputController";
 import type { GameRenderer, GameRendererFactory } from "./GameRenderer/GameRenderer";
-import { type ExecutionPlacement, GameSystemHost } from "./GameSystemHost/GameSystemHost";
+import { type ExecutionPlacement, GameSystemHost, type GameSystemStartOptions } from "./GameSystemHost/GameSystemHost";
 import { GameSystemLifecycleController } from "./GameSystemLifecycleController/GameSystemLifecycleController";
 
 /** 一次模拟实例的创建参数。 */
 export interface InteractiveSimulationSpec {
-	/** 输入控制器设计。 */
-	input: GameInputDesign;
 	/** 渲染器构造入口。 */
 	renderer: GameRendererFactory;
-	/** 游戏实现与初始状态。 */
-	game: GameImplementation;
 	/** 宿主执行位置。 */
 	execution: ExecutionPlacement;
 }
@@ -27,12 +24,15 @@ export interface ConsumerHandle {
 	close(): Promise<void>;
 }
 
+/** 交互式模拟的生命周期控制器：启动时给出方案与输入来源，停止时交回本次运行的输入录制。 */
+export type InteractiveLifecycle = GameSystemLifecycleController<GameSystemStartOptions, readonly TimedCommand[]>;
+
 /** 实例持有的四个组成模块。 */
 interface InteractiveSimulationModules {
 	input: GameInputController;
 	host: GameSystemHost;
 	renderer: GameRenderer;
-	lifecycle: GameSystemLifecycleController;
+	lifecycle: InteractiveLifecycle;
 }
 
 /** 一次可独立运行的模拟，由四个组成模块构成。 */
@@ -48,16 +48,17 @@ export class InteractiveSimulation {
 	 * 装配一次模拟。
 	 *
 	 * @param id 模拟实例标识
-	 * @param spec 输入控制器、渲染器、游戏实现、初始状态与执行位置
+	 * @param spec 渲染器与执行位置
+	 * @param games 游戏注册表
 	 * @returns 装配完成的模拟实例
 	 */
-	static async create(id: string, spec: InteractiveSimulationSpec): Promise<InteractiveSimulation> {
-		const input = new GameInputController(spec.input);
-		const host = await GameSystemHost.create({
-			execution: spec.execution,
-			game: spec.game,
-			input: input.buffer,
-		});
+	static async create(
+		id: string,
+		spec: InteractiveSimulationSpec,
+		games: GameRegistry,
+	): Promise<InteractiveSimulation> {
+		const input = new GameInputController();
+		const host = await GameSystemHost.create({ execution: spec.execution, games, input: input.buffer });
 
 		let renderer: GameRenderer;
 		try {
@@ -72,7 +73,7 @@ export class InteractiveSimulation {
 	}
 
 	/** 游戏系统生命周期控制器。 */
-	get lifecycle(): GameSystemLifecycleController {
+	get lifecycle(): InteractiveLifecycle {
 		this.assertActive();
 		return this.modules.lifecycle;
 	}

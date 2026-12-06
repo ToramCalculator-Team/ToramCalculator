@@ -1,8 +1,8 @@
-import { HostClockAlarm } from "~/game/HostClockAlarm";
 import { App } from "~/lib/Reactor/core/reactor";
 import { type Clock, type Tag, TimeValue } from "~/lib/Reactor/core/time";
 import type { EventBus } from "~/runtime/Event/EventBus";
-import type { ClockPort, GameState, GameSystem, GameTime } from "~/simulator/GameSystem/GameSystem";
+import type { ClockPort, GameState, GameSystem, GameTime } from "./GameSystem";
+import { HostClockAlarm } from "./HostClockAlarm";
 
 /** 推进方式与对应的时间来源。 */
 export type ReactorTiming = { mode: "FixedStep"; clock: ClockPort } | { mode: "Continuous" };
@@ -110,23 +110,6 @@ export abstract class ReactorGameSystem extends App implements GameSystem {
 	public getNextWorkTime(): GameTime | null {
 		const tag = this._peekNextTag();
 		return tag === undefined ? null : this.toGameTime(tag);
-	}
-
-	/**
-	 * 系统当前所处的时刻：位于上一项工作与下一项工作之间，随时钟前进。
-	 *
-	 * 时钟越过尚未处理的工作时停在下一项工作的时刻，状态在此之前有效。
-	 * 状态采集器用它对连续量求值。连续推进时没有时钟，取上一项工作的时刻。
-	 */
-	public getCurrentTime(): GameTime {
-		const lastWork = this.getLastWorkTime();
-		if (this.clock === undefined) {
-			return lastWork;
-		}
-		const next = this.getNextWorkTime();
-		const nowMs = this.clock.nowMs();
-		const timeMs = next === null ? nowMs : Math.min(nowMs, next.timeMs);
-		return timeMs > lastWork.timeMs ? { timeMs, cursor: 0 } : lastWork;
 	}
 
 	public onAdvance(listener: (time: GameTime) => void): () => void {

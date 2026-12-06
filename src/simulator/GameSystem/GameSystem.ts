@@ -1,4 +1,5 @@
 import type { TimeValue } from "~/lib/Reactor/core/time";
+import type { GameInputModule } from "./GameInputModule";
 
 /** 一次逻辑推进的时刻。 */
 export interface GameTime {
@@ -8,34 +9,6 @@ export interface GameTime {
 
 /** 游戏系统向外发布的状态快照。 */
 export interface GameState extends Record<string, unknown> {}
-
-/**
- * 一项输入：状态或命令。
- *
- * 状态取最新值，命令逐条消费。`kind` 之外的字段是负载，内容由游戏定义。
- */
-export type GameInput = { readonly kind: "state" | "command" } & Readonly<Record<string, unknown>>;
-
-/** 输入读取端一次读到的快照。 */
-export interface GameInputSnapshot {
-	/** 发布号；与上次相同表示没有新输入。 */
-	readonly sequence: number;
-	/** 最新一项状态输入的负载；尚未有过状态输入时为 null。 */
-	readonly state: unknown;
-	/** 上次读取之后的命令负载，按发布顺序排列。 */
-	readonly commands: readonly unknown[];
-}
-
-/** 游戏系统读取输入的最小接口。 */
-export interface GameInputReader {
-	/**
-	 * 读取当前可用的游戏输入。
-	 *
-	 * @param timeMs 读取时的逻辑时刻；脚本读取端据此给出到期的指令
-	 * @returns 当前输入快照或没有输入时的 null
-	 */
-	read(timeMs: number): GameInputSnapshot | null;
-}
 
 /**
  * 游戏系统可见的时钟能力。
@@ -75,6 +48,8 @@ export type TimeAdvanceMode = "FixedStep" | "Continuous";
  * 游戏系统构造时获得的执行环境。
  *
  * 推进方式在构造时确定：交互式模拟由宿主时钟唤醒，批量模拟连续推进，不使用时钟。
+ * 输入模块由构造方提供：周期采集器读取实时输入，回放器回放输入指令队列；
+ * 同一次运行的全部游戏系统得到同一个输入模块。
  */
 export type GameSystemEnvironment =
 	| {
@@ -82,13 +57,13 @@ export type GameSystemEnvironment =
 			mode: "FixedStep";
 			/** 宿主时钟：唯一的逻辑时间来源与唤醒来源。 */
 			clock: ClockPort;
-			input: GameInputReader;
+			input: GameInputModule;
 			initialState?: GameState;
 	  }
 	| {
 			/** 每项逻辑工作完成后立即安排下一项。 */
 			mode: "Continuous";
-			input: GameInputReader;
+			input: GameInputModule;
 			initialState?: GameState;
 	  };
 
@@ -144,3 +119,13 @@ export interface GameSystem {
 	/** 释放运行时资源；此后系统不再被唤醒，也不再被读取。 */
 	dispose(): void;
 }
+
+/**
+ * 游戏系统的类：一个具体游戏接入模拟系统的入口。
+ *
+ * 构造参数是执行环境；构造完成的游戏系统尚未初始化。
+ */
+export type GameSystemConstructor = new (environment: GameSystemEnvironment) => GameSystem;
+
+/** 游戏注册表：游戏标识到游戏系统的类的映射，由应用装配。 */
+export type GameRegistry = Readonly<Record<string, GameSystemConstructor>>;

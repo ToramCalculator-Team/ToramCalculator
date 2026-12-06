@@ -1,5 +1,5 @@
 import { WorkerPool } from "~/lib/workerPool/WorkerPool";
-import type { GameImplementationRegistry } from "../GameSystem/GameImplementation";
+import type { GameRegistry } from "../GameSystem/GameSystem";
 import { type BatchSimulationTask, type ExperimentRecord, runBatchSimulation } from "./BatchSimulation";
 
 /** worker 完成握手、可以接收任务时发出的系统消息类型。 */
@@ -10,9 +10,9 @@ const READY = "batch_worker_ready";
  *
  * 应用的 worker 文件装配注册表后调用一次。
  *
- * @param games 游戏实现注册表
+ * @param games 游戏注册表
  */
-export function serveBatchWorker(games: GameImplementationRegistry): void {
+export function serveBatchWorker(games: GameRegistry): void {
 	const scope = globalThis as unknown as { onmessage: ((event: MessageEvent) => void) | null };
 	scope.onmessage = (event) => {
 		const init = event.data as { type?: unknown; port?: MessagePort };
@@ -34,7 +34,7 @@ export function serveBatchWorker(games: GameImplementationRegistry): void {
 
 /** 批量任务池的构造配置。 */
 export interface BatchWorkerPoolConfig {
-	/** 批量 worker 文件的地址；该文件装配游戏实现注册表并调用 `serveBatchWorker`。 */
+	/** 批量 worker 文件的地址；该文件装配游戏注册表并调用 `serveBatchWorker`。 */
 	readonly workerUrl: string;
 	/** worker 数量上限。 */
 	readonly maxWorkers?: number;

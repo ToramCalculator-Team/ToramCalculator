@@ -1,4 +1,5 @@
-import type { GameInput, GameState } from "../GameSystem/GameSystem";
+import type { GameInput } from "../GameSystem/GameInputModule";
+import type { GameState } from "../GameSystem/GameSystem";
 
 /** 一条输入指令。 */
 export interface TimedCommand {
@@ -10,7 +11,7 @@ export interface TimedCommand {
 
 /** 一个方案：一次运行的全部输入。设计见 [Scheme.md](./Scheme.md)。 */
 export interface Scheme {
-	/** 游戏实现标识，执行端据此加载游戏实现。 */
+	/** 游戏标识，执行端据此从游戏注册表取得游戏系统的类。 */
 	readonly gameId: string;
 	/** 初始状态，含随机种子。 */
 	readonly initialState: GameState;

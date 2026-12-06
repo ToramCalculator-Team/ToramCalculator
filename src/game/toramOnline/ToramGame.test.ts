@@ -1,62 +1,31 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readEvents } from "~/game/EventCollector";
-import { readStateSample } from "~/game/StateCollector";
 import { GameInputController } from "~/simulator/InteractiveSimulation/GameInputController/GameInputController";
 import { GameSystemHost } from "~/simulator/InteractiveSimulation/GameSystemHost/GameSystemHost";
 import { HostClock } from "~/simulator/InteractiveSimulation/GameSystemHost/HostClock/HostClock";
+import { PeriodicInputSampler } from "~/simulator/InteractiveSimulation/GameSystemHost/PeriodicInputSampler";
+import { readEvents } from "~/simulator/Observer/EventCollector";
+import { readStateSample } from "~/simulator/Observer/StateCollector";
 import { ToramGameSystem } from "./GameSystem";
-import { createToramInputReader, type ToramInput, toramInputDesign } from "./Input/ToramInput";
-import { toramGame } from "./ToramGame";
+import type { ToramInput } from "./Input/ToramInput";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-describe("托拉姆输入缓冲", () => {
-	it("连续输入取最新值，命令逐条读出且各读取端互不影响", () => {
-		const controller = new GameInputController(toramInputDesign);
-		const first = createToramInputReader(controller.buffer);
-		const second = createToramInputReader(controller.buffer);
-		expect(first.read(0)).toBeNull();
+const games = { toram: ToramGameSystem };
 
-		controller.receive({ kind: "state", target: "p1", direction: 0, strength: 1 } satisfies ToramInput);
-		controller.receive({ kind: "state", target: "p1", direction: Math.PI, strength: 0.5 } satisfies ToramInput);
-		controller.receive({
-			kind: "command",
-			target: "p1",
-			name: "useSkill",
-			args: { skillId: "魔法炮" },
-		} satisfies ToramInput);
-		controller.receive({ kind: "command", target: "p1", name: "dodge" } satisfies ToramInput);
-
-		const expected = {
-			state: { target: "p1", direction: Math.PI, strength: 0.5 },
-			commands: [
-				{ target: "p1", name: "useSkill", args: { skillId: "魔法炮" } },
-				{ target: "p1", name: "dodge" },
-			],
-		};
-		const snapshot = first.read(0);
-		expect(snapshot).toMatchObject(expected);
-		expect(second.read(0)).toMatchObject(expected);
-		expect(first.read(0)).toMatchObject({ sequence: (snapshot as { sequence: number }).sequence, commands: [] });
-	});
-
-	it("未知的输入类型抛错", () => {
-		const controller = new GameInputController(toramInputDesign);
-		expect(() => controller.receive({ kind: "other" })).toThrow("未知的输入类型");
-	});
-});
+/** 实时输入的启动参数。 */
+const live = { scheme: { gameId: "toram", initialState: {}, commands: [] }, input: "live" } as const;
 
 describe("世界的可观察字段", () => {
 	afterEach(() => vi.restoreAllMocks());
 
 	it("状态对象按字段路径读到世界当前的值", async () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const controller = new GameInputController(toramInputDesign);
+		const controller = new GameInputController();
 		const clock = new HostClock();
 		const system = new ToramGameSystem({
 			mode: "FixedStep",
 			clock,
-			input: createToramInputReader(controller.buffer),
+			input: new PeriodicInputSampler({ buffer: controller.buffer, samplePeriodMs: 16, recording: [] }),
 		});
 		system.initialize();
 		clock.resume();
@@ -81,9 +50,9 @@ describe("输入控制器到世界", () => {
 
 	it("控制器写入的输入在下一次采样时到达世界", async () => {
 		const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const controller = new GameInputController(toramInputDesign);
-		const host = await GameSystemHost.create({ execution: "same-thread", game: toramGame, input: controller.buffer });
-		await host.start();
+		const controller = new GameInputController();
+		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
+		await host.start(live);
 
 		controller.receive({ kind: "state", target: "p1", direction: 1.5, strength: 1 } satisfies ToramInput);
 		controller.receive({
@@ -108,9 +77,9 @@ describe("控制器到状态采集器", () => {
 
 	it("消费端从输出缓冲读到输入引起的状态变化", async () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const controller = new GameInputController(toramInputDesign);
-		const host = await GameSystemHost.create({ execution: "same-thread", game: toramGame, input: controller.buffer });
-		await host.start();
+		const controller = new GameInputController();
+		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
+		await host.start(live);
 		const { output } = await host.addObserver({
 			kind: "state",
 			selection: ["world.commandCount", "world.inputState"],
@@ -145,9 +114,9 @@ describe("控制器到状态采集器", () => {
 	});
 
 	it("选择不存在的字段时抛错", async () => {
-		const controller = new GameInputController(toramInputDesign);
-		const host = await GameSystemHost.create({ execution: "same-thread", game: toramGame, input: controller.buffer });
-		await host.start();
+		const controller = new GameInputController();
+		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
+		await host.start(live);
 		await expect(host.addObserver({ kind: "state", selection: ["world.none"], samplePeriodMs: 8 })).rejects.toThrow(
 			"状态对象中没有字段",
 		);
@@ -160,9 +129,9 @@ describe("控制器到事件采集器", () => {
 
 	async function startHost() {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const controller = new GameInputController(toramInputDesign);
-		const host = await GameSystemHost.create({ execution: "same-thread", game: toramGame, input: controller.buffer });
-		await host.start();
+		const controller = new GameInputController();
+		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
+		await host.start(live);
 		const send = (name: string) => controller.receive({ kind: "command", target: "p1", name } satisfies ToramInput);
 		return { host, send };
 	}

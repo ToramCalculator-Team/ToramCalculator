@@ -14,7 +14,9 @@
 
 ```typescript
 interface SimulationServiceConfig {
-  /** 批量 worker 文件的地址；该文件装配游戏实现注册表并调用 `serveBatchWorker`。 */
+  /** 游戏注册表；交互式模拟按方案中的游戏标识取得游戏系统的类。 */
+  games: GameRegistry;
+  /** 批量 worker 文件的地址；该文件装配游戏注册表并调用 `serveBatchWorker`。 */
   batchWorkerUrl: string;
   /** 批量 worker 数量上限。 */
   maxBatchWorkers?: number;
@@ -29,8 +31,8 @@ class SimulationService {
   /**
    * 创建交互式模拟。
    *
-   * @param spec 方案列表、输入控制器、渲染器与执行位置
-   * @returns 游戏系统已装载、处于停止状态的交互式模拟
+   * @param spec 渲染器与执行位置
+   * @returns 处于停止状态的交互式模拟
    * @throws 已有交互式模拟时抛出错误
    */
   createInteractive(spec: InteractiveSimulationSpec): Promise<InteractiveSimulation>;
@@ -70,7 +72,7 @@ class SimulationService {
 
 ### 2. 批量实验经 worker 池执行
 
-一次批量实验在池的一个 worker 中完整运行。方案、终止条件与记录声明都是可跨线程传输的纯数据；游戏实现按方案中的标识由 worker 侧加载。多次实验的提交顺序与完成顺序不保证一致，结果按各自的 Promise 交付。
+一次批量实验在池的一个 worker 中完整运行。方案、终止条件与记录声明都是可跨线程传输的纯数据；游戏系统的类按方案中的游戏标识由 worker 侧的游戏注册表给出。多次实验的提交顺序与完成顺序不保证一致，结果按各自的 Promise 交付。
 
 ### 3. 服务是运行资源的唯一所有者
 

@@ -2,13 +2,13 @@
 
 ## 模块职责
 
-批量模拟任务在 worker 池的一个 worker 中运行一个方案到终止条件，并返回运行记录。一个任务对应一次批量实验。
+批量模拟任务运行一个方案到终止条件，并返回运行记录。一个任务对应一次批量实验。
 
-1. 按方案的游戏实现标识从注册表取得游戏实现，用方案的指令队列创建脚本输入读取端，按初始状态以 `Continuous` 方式构造游戏系统。
-2. 按记录声明创建记录器，按终止条件创建终止观察者；两者订阅工作边界通知。
-3. 游戏系统连续推进：每项逻辑工作结束后立即安排下一项，不等待真实时间。
-4. 终止条件成立时在同一次通知内释放游戏系统，把记录器的结果封闭为运行记录。
-5. 任务的失败与超时由 worker 池处理。
+1. 用方案的游戏标识、初始状态与输入指令队列运行一个游戏系统。
+2. 连续推进：逻辑工作逐项完成，推进速度只取决于计算。
+3. 按记录声明记录状态字段的变化点。
+4. 在终止条件成立或没有后续工作时结束运行，交付运行记录。
+5. 在主线程之外执行，把任务的失败与超时上报给提交方。
 
 ## 理想结构
 
@@ -34,23 +34,16 @@ interface ExperimentRecord {
 /**
  * 运行一次批量实验。
  *
- * @throws 注册表中没有方案的游戏实现标识时抛出错误
+ * @throws 游戏注册表中没有方案的游戏标识时抛出错误
  */
-function runBatchSimulation(task: BatchSimulationTask, games: GameImplementationRegistry): Promise<ExperimentRecord>;
-
-/**
- * 创建脚本输入读取端：每次读取给出生效时刻不晚于读取时刻的指令。
- *
- * @param commands 方案的输入指令队列，按逻辑时刻排列
- */
-function createScriptedInputReader(commands: readonly TimedCommand[]): GameInputReader;
+function runBatchSimulation(task: BatchSimulationTask, games: GameRegistry): Promise<ExperimentRecord>;
 
 /**
  * worker 入口：在当前 worker 中按注册表执行池分配的批量任务。
  *
  * 应用的 worker 文件装配注册表后调用一次。
  */
-function serveBatchWorker(games: GameImplementationRegistry): void;
+function serveBatchWorker(games: GameRegistry): void;
 
 /** 批量任务池：把任务分配给空闲的 worker，返回运行记录。 */
 class BatchWorkerPool {
@@ -72,15 +65,15 @@ class BatchWorkerPool {
 
 ### 1. 连续推进
 
-批量模拟以 `Continuous` 方式构造游戏系统，不接时钟：游戏系统完成一项逻辑工作后立即安排下一项。
+任务按方案的游戏标识从游戏注册表取得游戏系统的类，以 `Continuous` 方式构造，不接时钟：游戏系统按事件顺序逐项完成逻辑工作，每项结束后立即处理下一项。事件队列为空时运行以 `workExhausted` 结束。
 
-### 2. 脚本输入在采样时生效
+### 2. 输入在指令的时刻生效
 
-脚本读取端只决定一条指令从哪个时刻起可以被读到；指令在游戏系统下一次采样时生效，与实时输入一致。交互式模拟录制的指令带采样时刻，回放时在同一时刻被读到，轨迹因此相同。
+任务用方案的指令队列创建[回放器](../GameSystem/InputReplayer.md)。回放器按指令的时刻给出输入批次，游戏系统在每一批的时刻读取。交互式模拟录制的指令带采样时刻，回放时在同一时刻按同一顺序生效，轨迹因此相同。
 
 ### 3. 记录器先于终止观察者订阅
 
-两者订阅同一条工作边界通知，记录器在前。终止时刻的状态已经被记录，终止观察者随后上报，任务在这次通知内释放游戏系统，之后不再有新的变化点。
+任务按记录声明创建记录器，按终止条件创建终止观察者。两者订阅同一条工作边界通知，记录器在前。终止时刻的状态已经被记录，终止观察者随后上报，任务在这次通知内释放游戏系统并把记录器的结果封闭为运行记录，之后不再有新的变化点。
 
 ### 4. 初始状态进入记录
 
@@ -88,7 +81,7 @@ class BatchWorkerPool {
 
 ### 5. 任务在 worker 中执行
 
-任务与运行记录都是可跨线程传输的纯数据。游戏实现注册表在 worker 侧装配：应用提供一个 worker 文件，装配注册表后调用 `serveBatchWorker`；主线程只把这个文件的地址交给池。批量任务不占用主线程。
+任务在 worker 池的一个 worker 中运行。任务与运行记录都是可跨线程传输的纯数据。游戏注册表在 worker 侧装配：应用提供一个 worker 文件，装配注册表后调用 `serveBatchWorker`；主线程只把这个文件的地址交给池。批量任务不占用主线程。
 
 ### 6. 确定性任务不重试
 

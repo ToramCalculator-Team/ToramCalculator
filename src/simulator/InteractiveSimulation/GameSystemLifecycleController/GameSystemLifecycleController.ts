@@ -4,14 +4,15 @@ import { GameSystemLifecycleStateGraph } from "./GameSystemLifecycleStateGraph";
 export type GameSystemLifecycleCommand = "start" | "pause" | "resume" | "stop";
 export type GameSystemLifecycleState = keyof typeof GameSystemLifecycleStateGraph;
 
-/** 宿主提供的运行操作。 */
-export interface GameSystemLifecycleOperations {
+/** 宿主提供的运行操作；`TStartOptions` 是启动操作的参数，`TStopResult` 是停止操作交回的结果。 */
+export interface GameSystemLifecycleOperations<TStartOptions = void, TStopResult = void> {
 	/**
 	 * 启动游戏系统逻辑时间。
 	 *
+	 * @param options 这次运行的启动参数
 	 * @returns 宿主确认操作完成的 Promise
 	 */
-	start(): Promise<void>;
+	start(options: TStartOptions): Promise<void>;
 
 	/**
 	 * 暂停游戏系统逻辑时间。
@@ -30,9 +31,9 @@ export interface GameSystemLifecycleOperations {
 	/**
 	 * 停止游戏系统逻辑时间。
 	 *
-	 * @returns 宿主确认操作完成的 Promise
+	 * @returns 宿主停止后交回的结果
 	 */
-	stop(): Promise<void>;
+	stop(): Promise<TStopResult>;
 }
 
 const machine = setup({
@@ -46,14 +47,14 @@ const machine = setup({
 });
 
 /** 管理游戏系统运行状态，把已接受的运行命令交给宿主并在确认后更新状态。 */
-export class GameSystemLifecycleController {
+export class GameSystemLifecycleController<TStartOptions = void, TStopResult = void> {
 	private readonly actor: ReturnType<typeof createActor<typeof machine>>;
 
 	private pending = false;
 
 	private disposed = false;
 
-	constructor(private readonly operations: GameSystemLifecycleOperations) {
+	constructor(private readonly operations: GameSystemLifecycleOperations<TStartOptions, TStopResult>) {
 		this.actor = createActor(machine);
 		this.actor.start();
 	}
@@ -61,11 +62,12 @@ export class GameSystemLifecycleController {
 	/**
 	 * 启动游戏系统逻辑时间。
 	 *
+	 * @param options 这次运行的启动参数
 	 * @returns 宿主确认操作完成的 Promise
 	 * @throws 当前状态不接受启动，或另一条运行命令仍在执行时抛出错误
 	 */
-	start(): Promise<void> {
-		return this.run("start");
+	start(options: TStartOptions): Promise<void> {
+		return this.run("start", () => this.operations.start(options));
 	}
 
 	/**
@@ -75,7 +77,7 @@ export class GameSystemLifecycleController {
 	 * @throws 当前状态不接受暂停，或另一条运行命令仍在执行时抛出错误
 	 */
 	pause(): Promise<void> {
-		return this.run("pause");
+		return this.run("pause", () => this.operations.pause());
 	}
 
 	/**
@@ -85,17 +87,17 @@ export class GameSystemLifecycleController {
 	 * @throws 当前状态不接受恢复，或另一条运行命令仍在执行时抛出错误
 	 */
 	resume(): Promise<void> {
-		return this.run("resume");
+		return this.run("resume", () => this.operations.resume());
 	}
 
 	/**
 	 * 停止游戏系统逻辑时间。
 	 *
-	 * @returns 宿主确认操作完成的 Promise
+	 * @returns 宿主停止后交回的结果
 	 * @throws 当前状态不接受停止，或另一条运行命令仍在执行时抛出错误
 	 */
-	stop(): Promise<void> {
-		return this.run("stop");
+	stop(): Promise<TStopResult> {
+		return this.run("stop", () => this.operations.stop());
 	}
 
 	/**
@@ -114,7 +116,7 @@ export class GameSystemLifecycleController {
 		this.actor.stop();
 	}
 
-	private async run(command: GameSystemLifecycleCommand): Promise<void> {
+	private async run<T>(command: GameSystemLifecycleCommand, operation: () => Promise<T>): Promise<T> {
 		if (this.disposed) {
 			throw new Error("游戏系统生命周期控制器已销毁。");
 		}
@@ -128,9 +130,11 @@ export class GameSystemLifecycleController {
 
 		this.pending = true;
 		try {
-			await this.operations[command]();
-			if (this.disposed) return;
-			this.actor.send({ type: command });
+			const result = await operation();
+			if (!this.disposed) {
+				this.actor.send({ type: command });
+			}
+			return result;
 		} finally {
 			this.pending = false;
 		}

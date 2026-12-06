@@ -2,25 +2,18 @@
 
 ## 模块职责
 
-`InteractiveSimulation` 表示一次交互式模拟：用户操作驱动，实时呈现，可以同时装载多个方案。
+`InteractiveSimulation` 表示一次交互式模拟：用户操作驱动，实时呈现，可以同时运行多个方案。
 
-1. 创建输入控制器，取得它创建的输入缓冲。
-2. 创建宿主，传入方案列表、输入缓冲、游戏实现和执行位置；宿主为每个方案装载一个游戏系统。
-3. 创建渲染器和生命周期控制器；生命周期控制器只依赖宿主的运行操作。
-4. 按需接入消费端：先向宿主申请观察者并取得观察者创建的输出缓冲，再把缓冲交给渲染器创建消费端；观察者与消费端一一对应。
-5. 销毁时按数据消费方向释放资源：先停止渲染器持有的消费端，再释放宿主的观察者与执行端，最后释放输入控制器与生命周期控制器。
-
-实例创建完成时游戏系统已装载并处于停止状态。第二线程模式下，创建入口等待执行端就绪。
+1. 持有一次交互式模拟的四个组成部分：输入控制器、宿主、渲染器与生命周期控制器。
+2. 向调用方提供用户输入、运行控制与呈现的入口。
+3. 把消费端接到游戏系统的观察输出上，观察者与消费端一一对应。
+4. 持有并释放这次模拟占用的全部资源。
 
 ## 理想结构
 
 ```typescript
 /** 交互式模拟的创建参数。 */
 interface InteractiveSimulationSpec {
-  /** 方案列表，每个方案装载一个游戏系统。 */
-  schemes: readonly Scheme[];
-  /** 输入控制器设计。 */
-  input: GameInputDesign;
   /** 渲染器构造入口。 */
   renderer: GameRendererFactory;
   /** 宿主执行位置。 */
@@ -42,13 +35,14 @@ class InteractiveSimulation {
    * 装配一次交互式模拟。
    *
    * @param id 模拟实例标识
-   * @param spec 方案列表、输入控制器、渲染器与执行位置
+   * @param spec 渲染器与执行位置
+   * @param games 游戏注册表
    * @returns 装配完成的交互式模拟
    */
-  static create(id: string, spec: InteractiveSimulationSpec): Promise<InteractiveSimulation>;
+  static create(id: string, spec: InteractiveSimulationSpec, games: GameRegistry): Promise<InteractiveSimulation>;
 
-  /** 游戏系统生命周期控制器。 */
-  get lifecycle(): GameSystemLifecycleController;
+  /** 游戏系统生命周期控制器；启动时给出方案列表与输入来源，停止时给出这次运行的输入录制。 */
+  get lifecycle(): GameSystemLifecycleController<GameSystemStartOptions, readonly TimedCommand[]>;
 
   /** 游戏输入控制器。 */
   get input(): GameInputController;
@@ -77,7 +71,7 @@ class InteractiveSimulation {
 
 ### 1. 方案集合在一次运行内固定
 
-增删方案只在停止状态下进行。下一次启动时，全部游戏系统从各自初始状态与逻辑时刻 0 开始，共用同一条输入指令序列。运行中加入的方案缺少此前的输入，对比结果失去意义。
+方案列表随启动参数给出，运行中不变。每次启动时，全部游戏系统从各自初始状态与逻辑时刻 0 开始，共用同一条输入指令序列。运行中加入的方案缺少此前的输入，对比结果失去意义。
 
 ### 2. 接入只提交一份声明
 
@@ -94,3 +88,7 @@ class InteractiveSimulation {
 ### 5. 销毁按数据消费方向进行
 
 实例先释放停止读取的消费端，再释放写入端的观察者与执行端，最后释放输入缓冲与生命周期资源。销毁过程与实例创建过程对称。
+
+### 6. 组成部分按数据依赖装配
+
+输入控制器先创建，它的输入缓冲连同游戏注册表和执行位置交给宿主；随后创建渲染器与生命周期控制器，生命周期控制器只依赖宿主的运行操作。装配完成时处于停止状态，游戏系统在启动时装载。第二线程模式下，创建入口等待执行端就绪。

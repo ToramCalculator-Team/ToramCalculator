@@ -31,6 +31,10 @@ class ManualGameSystem implements GameSystem {
 		};
 	}
 
+	onEvent(): () => void {
+		return () => undefined;
+	}
+
 	dispose(): void {}
 
 	advance(timeMs: number, change: (state: GameState) => void = () => undefined): void {

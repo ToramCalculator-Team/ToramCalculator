@@ -2,12 +2,12 @@
 
 ## 模块职责
 
-ReactorGameSystem 是 [GameSystem](../simulator/GameSystem/GameSystem.md) 的 Reactor 实现，供具体游戏继承。子类在构造函数中建立反应器网络并提供统一状态对象。
+ReactorGameSystem 用 Reactor 运行库实现 [GameSystem](./GameSystem.md) 契约，供具体游戏继承：具体游戏提供反应器网络与统一状态对象。
 
-1. **推进方式**：按构造参数选择由宿主时钟驱动或自行连续推进。
-2. **时刻映射**：把运行库的 tag 映射为逻辑时刻，报告上一项工作、下一项工作与当前所处的时刻。
+1. **推进方式**：按执行环境由宿主时钟驱动，或自行连续推进。
+2. **时刻映射**：把运行库的 tag 映射为逻辑时刻，报告上一项工作与下一项工作的时刻。
 3. **工作边界通知**：一个逻辑时刻的全部微步完成后通知订阅者。
-4. **时间源安装**：把自己的物理时间源与唤醒源换成构造时给定的来源。
+4. **时间来源**：运行库的物理时间与唤醒都取自执行环境给定的来源。
 
 ## 理想结构
 
@@ -29,13 +29,11 @@ abstract class ReactorGameSystem extends App implements GameSystem {
   /** 按所有权路径取得对应实体的事件总线；有事件的子类覆盖。 */
   protected getEventBus(path: string): EventBus;
 
-  /** 系统当前所处的时刻：上一项工作 ≤ 当前 ≤ 下一项工作，随时钟前进。状态采集器用它对连续量求值。 */
-  getCurrentTime(): GameTime;
   dispose(): void;
 }
 ```
 
-统一状态对象用 [ObservableState](./ObservableState.ts) 构造：每个字段路径对应一个读取函数，读取时直接取反应器自己持有的值，不保存副本。
+子类在构造函数中建立反应器网络。统一状态对象用 [ObservableState](./ObservableState.ts) 构造：每个字段路径对应一个读取函数，读取时直接取反应器自己持有的值，不保存副本。输入经[输入反应器](./GameInputReactor.md)接入网络。
 
 ## 关键设计决策
 

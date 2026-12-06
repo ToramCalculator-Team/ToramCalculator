@@ -4,13 +4,13 @@ import {
 	type ExperimentRecord,
 	runBatchSimulation,
 } from "../BatchSimulation/BatchSimulation";
-import type { GameImplementationRegistry } from "../GameSystem/GameImplementation";
+import type { GameRegistry } from "../GameSystem/GameSystem";
 import { InteractiveSimulation, type InteractiveSimulationSpec } from "../InteractiveSimulation/InteractiveSimulation";
 
 /** 模拟服务的构造配置。 */
 export interface SimulationServiceConfig {
-	/** 游戏实现注册表；批量实验按方案中的标识取得游戏实现。 */
-	readonly games: GameImplementationRegistry;
+	/** 游戏注册表；交互式模拟与批量实验按方案中的游戏标识取得游戏系统的类。 */
+	readonly games: GameRegistry;
 }
 
 /**
@@ -29,7 +29,7 @@ export class SimulationService {
 	/**
 	 * 创建交互式模拟。
 	 *
-	 * @param spec 输入控制器、渲染器、游戏实现与执行位置
+	 * @param spec 渲染器与执行位置
 	 * @returns 游戏系统处于停止状态的交互式模拟
 	 * @throws 已有交互式模拟时抛出错误
 	 */
@@ -39,7 +39,7 @@ export class SimulationService {
 		}
 		this.creating = true;
 		try {
-			this.current = await InteractiveSimulation.create(createId(), spec);
+			this.current = await InteractiveSimulation.create(createId(), spec, this.config.games);
 			return this.current;
 		} finally {
 			this.creating = false;

@@ -1,5 +1,5 @@
-import type { GameSystem, GameTime } from "~/simulator/GameSystem/GameSystem";
-import type { EventObserverDeclaration, GameObserver } from "~/simulator/Observer/Observer";
+import type { GameSystem, GameTime } from "../GameSystem/GameSystem";
+import type { EventObserverDeclaration, GameObserver } from "./Observer";
 
 /** 事件采集器读取的游戏系统能力。 */
 export type EventSource = Pick<GameSystem, "onEvent" | "getLastWorkTime" | "onAdvance">;
@@ -39,7 +39,7 @@ const decoder = new TextDecoder();
  *
  * 选择的写法是所有权路径加事件名，最后一段是事件名：`campA.team[1].player[1].damaged`。
  *
- * 设计见 [EventCollector.md](../simulator/Observer/EventCollector.md)。
+ * 设计见 [EventCollector.md](./EventCollector.md)。
  */
 // TODO: 游戏包的事件目录就绪后，创建时对照目录校验事件名
 // TODO: 起始时刻没有工作边界通知，该时刻发布的事件要到下一个时刻完成时才提交

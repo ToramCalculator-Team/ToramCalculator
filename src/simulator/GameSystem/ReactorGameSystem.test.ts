@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Action } from "~/lib/Reactor/core/action";
 import { Timer } from "~/lib/Reactor/core/reactor";
 import { Origin, TimeValue } from "~/lib/Reactor/core/time";
-import type { GameState } from "~/simulator/GameSystem/GameSystem";
 import { HostClock, type RealTimeSource } from "~/simulator/InteractiveSimulation/GameSystemHost/HostClock/HostClock";
+import type { GameState } from "./GameSystem";
 import { ReactorGameSystem, type ReactorTiming } from "./ReactorGameSystem";
 
 /** 手动真实时间源：时间只在 `advance` 时前进，定时器与立即任务都由测试排空。 */
