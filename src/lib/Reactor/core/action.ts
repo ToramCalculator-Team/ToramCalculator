@@ -1,6 +1,6 @@
 import { TaggedEvent } from "./event";
 import type { Reactor } from "./reactor";
-import { Origin, Tag, TimeUnit, TimeValue } from "./time";
+import { getCurrentPhysicalTime, Origin, Tag, TimeUnit, TimeValue } from "./time";
 import { ScheduledTrigger, type TriggerManager } from "./trigger";
 import type { Absent, Read, Sched } from "./types";
 import { Log } from "./util";
@@ -20,8 +20,6 @@ export abstract class SchedulableAction<T> implements Sched<T> {
  * event or as a delayed response to some input event. The action can be
  * scheduled by a reactor by invoking the schedule function in a reaction
  * or in an asynchronous callback that has been set up in a reaction.
- * 动作表示由反应器自行调度的事件。与输入一样，动作也可以触发反应；不同之处在于，输入由其他反应器提供，而动作由本反应器调度。
- * 反应器可以在反应中调用 `schedule` 来调度动作，也可以在反应中创建的异步回调中调用该方法。调度动作通常用于响应观察到的外部事件，或延迟响应某个输入事件。
  */
 export class Action<T> extends ScheduledTrigger<T> implements Read<T> {
 	readonly origin: Origin;
@@ -72,7 +70,7 @@ export class Action<T> extends ScheduledTrigger<T> implements Read<T> {
 			tag = tag.getLaterTag(delay);
 
 			if (this.action.origin === Origin.physical) {
-				tag = new Tag(this.action.runtime.util.getCurrentPhysicalTime(), 0).getLaterTag(delay);
+				tag = new Tag(getCurrentPhysicalTime(), 0).getLaterTag(delay);
 			} else if (this.action instanceof FederatePortAction) {
 				if (intendedTag === undefined) {
 					throw new Error("No intended tag given while attempting to schedule an event coming from another federate.");

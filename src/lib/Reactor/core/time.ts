@@ -1,16 +1,22 @@
 /**
+ * Time-related helper functions for reactors.
+ * @author Marten Lohstroh (marten@berkeley.edu)
+ * @author Matt Weber (matt.weber@berkeley.edu)
+ */
+import MicroTime from "microtime";
+
+/**
  * Units (and conversion factors from nanoseconds) for time values.
- * 时间值使用的单位，以及从纳秒换算到各单位的换算因子。
  **/
 export enum TimeUnit {
-	nsec = 1,
-	usec = 1000,
-	msec = 1000000,
-	sec = 1000000000,
-	minute = 60000000000,
-	hour = 3600000000000,
-	day = 86400000000000,
-	week = 604800000000000,
+  nsec = 1,
+  usec = 1000,
+  msec = 1000000,
+  sec = 1000000000,
+  minute = 60000000000,
+  hour = 3600000000000,
+  day = 86400000000000,
+  week = 604800000000000
 }
 
 /**
@@ -22,304 +28,346 @@ export enum TimeUnit {
  * nanoseconds in the interval. This class serves as a base class for
  * `UnitBasedTimeValue`, which provides the convenience of defining time values
  * as a single number accompanied by a unit.
- * 纳秒精度的时间值。为避免单个 JavaScript 数字在长时间间隔上溢出，使用两个数字分别保存整秒数和剩余纳秒数。
- * 本类是 `UnitBasedTimeValue` 的基类，后者允许用一个数值和单位定义时间值。
  * @see TimeUnit
  * @see UnitBasedTimeValue
  */
 export class TimeValue {
-	/**
-	 * Create a new time value. Both parameters must be non-negative integers;
-	 * an error will be thrown otherwise. The second parameter is optional.
-	 * 创建新的时间值。两个参数都必须是非负整数，否则会抛出错误。第二个参数可选。
-	 * @param seconds Number of seconds in the interval.
-	 * @param nanoseconds Remaining number of nanoseconds (defaults to zero).
-	 */
-	constructor(
-		protected seconds: number,
-		protected nanoseconds: number = 0,
-	) {
-		if (!Number.isInteger(seconds) || !Number.isInteger(nanoseconds) || seconds < 0 || nanoseconds < 0) {
-			if (seconds !== Number.MIN_SAFE_INTEGER) {
-				throw new Error("Cannot instantiate a time interval based on negative or non-integer numbers.");
-			}
-		}
-	}
+  /**
+   * Create a new time value. Both parameters must be non-negative integers;
+   * an error will be thrown otherwise. The second parameter is optional.
+   * @param seconds Number of seconds in the interval.
+   * @param nanoseconds Remaining number of nanoseconds (defaults to zero).
+   */
+  constructor(
+    protected seconds: number,
+    protected nanoseconds: number = 0
+  ) {
+    if (
+      !Number.isInteger(seconds) ||
+      !Number.isInteger(nanoseconds) ||
+      seconds < 0 ||
+      nanoseconds < 0
+    ) {
+      if (seconds !== Number.MIN_SAFE_INTEGER) {
+        throw new Error(
+          "Cannot instantiate a time interval based on negative or non-integer numbers."
+        );
+      }
+    }
+  }
 
-	static zero(): TimeValue {
-		return new TimeValue(0, 0);
-	}
+  static zero(): TimeValue {
+    return new TimeValue(0, 0);
+  }
 
-	static never(): TimeValue {
-		return new TimeValue(Number.MIN_SAFE_INTEGER, 0);
-	}
+  static never(): TimeValue {
+    return new TimeValue(Number.MIN_SAFE_INTEGER, 0);
+  }
 
-	static forever(): TimeValue {
-		return new TimeValue(Number.MAX_SAFE_INTEGER, 0);
-	}
+  static forever(): TimeValue {
+    return new TimeValue(Number.MAX_SAFE_INTEGER, 0);
+  }
 
-	static secsAndNs(seconds: number, nanoSeconds: number): TimeValue {
-		return new TimeValue(seconds, nanoSeconds);
-	}
+  static secsAndNs(seconds: number, nanoSeconds: number): TimeValue {
+    return new TimeValue(seconds, nanoSeconds);
+  }
 
-	static secs(seconds: number): TimeValue {
-		return TimeValue.secsAndNs(seconds, 0);
-	}
+  static secs(seconds: number): TimeValue {
+    return TimeValue.secsAndNs(seconds, 0);
+  }
 
-	static sec(seconds: number): TimeValue {
-		return TimeValue.secsAndNs(seconds, 0);
-	}
+  static sec(seconds: number): TimeValue {
+    return TimeValue.secsAndNs(seconds, 0);
+  }
 
-	static msecs(microseconds: number): TimeValue {
-		return TimeValue.withUnits(microseconds, TimeUnit.msec);
-	}
+  static msecs(microseconds: number): TimeValue {
+    return TimeValue.withUnits(microseconds, TimeUnit.msec);
+  }
 
-	static msec(microseconds: number): TimeValue {
-		return TimeValue.withUnits(microseconds, TimeUnit.msec);
-	}
+  static msec(microseconds: number): TimeValue {
+    return TimeValue.withUnits(microseconds, TimeUnit.msec);
+  }
 
-	static usecs(nanoseconds: number): TimeValue {
-		return TimeValue.withUnits(nanoseconds, TimeUnit.usec);
-	}
+  static usecs(nanoseconds: number): TimeValue {
+    return TimeValue.withUnits(nanoseconds, TimeUnit.usec);
+  }
 
-	static usec(nanoseconds: number): TimeValue {
-		return TimeValue.withUnits(nanoseconds, TimeUnit.usec);
-	}
+  static usec(nanoseconds: number): TimeValue {
+    return TimeValue.withUnits(nanoseconds, TimeUnit.usec);
+  }
 
-	static nsecs(nanoseconds: number): TimeValue {
-		return TimeValue.withUnits(nanoseconds, TimeUnit.nsec);
-	}
+  static nsecs(nanoseconds: number): TimeValue {
+    return TimeValue.withUnits(nanoseconds, TimeUnit.nsec);
+  }
 
-	static nsec(nanoseconds: number): TimeValue {
-		return TimeValue.withUnits(nanoseconds, TimeUnit.nsec);
-	}
+  static nsec(nanoseconds: number): TimeValue {
+    return TimeValue.withUnits(nanoseconds, TimeUnit.nsec);
+  }
 
-	// FIXME: Add more convenience methods
-	// FIXME：增加更多便捷方法。
+  // FIXME: Add more convenience methods
 
-	/**
-	 * Return a new time value that denotes the duration of the time interval
-	 * encoded by this time value plus the time interval encoded by the time
-	 * value given as a parameter.
-	 * 返回一个新时间值，其时长为当前时间值与参数时间值之和。
-	 * @param other The time value to add to this one.
-	 */
-	add(other: TimeValue): TimeValue {
-		if ((this.isNever() && other.isForever()) || (this.isForever() && other.isNever())) {
-			// The sum of minus infinity and infinity is zero.
-			// 负无穷与正无穷之和为零。
-			return TimeValue.zero();
-		} else if (this.isNever() || other.isNever()) {
-			// The sum of minus infinity and a normal tag is minus infinity.
-			// 负无穷与有限时间值之和为负无穷。
-			return TimeValue.never();
-		} else if (this.isForever() || other.isForever()) {
-			// The sum of infinity and a normal tag is infinity.
-			// 正无穷与有限时间值之和为正无穷。
-			return TimeValue.forever();
-		}
-		let seconds = this.seconds + other.seconds;
-		let nanoseconds = this.nanoseconds + other.nanoseconds;
+  /**
+   * Return a new time value that denotes the duration of the time interval
+   * encoded by this time value plus the time interval encoded by the time
+   * value given as a parameter.
+   * @param other The time value to add to this one.
+   */
+  add(other: TimeValue): TimeValue {
+    if (
+      (this.isNever() && other.isForever()) ||
+      (this.isForever() && other.isNever())
+    ) {
+      // The sum of minus infinity and infinity is zero.
+      return TimeValue.zero();
+    } else if (this.isNever() || other.isNever()) {
+      // The sum of minus infinity and a normal tag is minus infinity.
+      return TimeValue.never();
+    } else if (this.isForever() || other.isForever()) {
+      // The sum of infinity and a normal tag is infinity.
+      return TimeValue.forever();
+    }
+    let seconds = this.seconds + other.seconds;
+    let nanoseconds = this.nanoseconds + other.nanoseconds;
 
-		if (nanoseconds >= TimeUnit.sec.valueOf()) {
-			// Carry the second.
-			// 向秒位进位。
-			seconds += 1;
-			nanoseconds -= TimeUnit.sec;
-		}
+    if (nanoseconds >= TimeUnit.sec.valueOf()) {
+      // Carry the second.
+      seconds += 1;
+      nanoseconds -= TimeUnit.sec;
+    }
 
-		// Check an overflow.
-		// 检查是否溢出。
-		if (!Number.isSafeInteger(seconds)) {
-			// The overflow happens.
-			// 已发生溢出。
-			return TimeValue.forever();
-		} else {
-			return TimeValue.secsAndNs(seconds, nanoseconds);
-		}
-	}
+    // Check an overflow.
+    if (!Number.isSafeInteger(seconds)) {
+      // The overflow happens.
+      return TimeValue.forever();
+    } else {
+      return TimeValue.secsAndNs(seconds, nanoseconds);
+    }
+  }
 
-	/**
-	 * Return a new time value that denotes the duration of the time interval
-	 * encoded by this time value minus the time interval encoded by the time
-	 * value given as a parameter.
-	 * 返回一个新时间值，其时长为当前时间值减去参数时间值。
-	 * @param other The time value to subtract from this one.
-	 */
-	subtract(other: TimeValue): TimeValue {
-		let s = this.seconds - other.seconds;
-		let ns = this.nanoseconds - other.nanoseconds;
+  /**
+   * Return a new time value that denotes the duration of the time interval
+   * encoded by this time value minus the time interval encoded by the time
+   * value given as a parameter.
+   * @param other The time value to subtract from this one.
+   */
+  subtract(other: TimeValue): TimeValue {
+    let s = this.seconds - other.seconds;
+    let ns = this.nanoseconds - other.nanoseconds;
 
-		if (ns < 0) {
-			// Borrow a second
-			// 借一秒。
-			s -= 1;
-			ns += TimeUnit.sec;
-		}
+    if (ns < 0) {
+      // Borrow a second
+      s -= 1;
+      ns += TimeUnit.sec;
+    }
 
-		if (s < 0) {
-			throw new Error("Negative time value.");
-		}
-		return TimeValue.secsAndNs(s, ns);
-	}
+    if (s < 0) {
+      throw new Error("Negative time value.");
+    }
+    return TimeValue.secsAndNs(s, ns);
+  }
 
-	multiply(factor: number): TimeValue {
-		let seconds = this.seconds * factor;
-		let nanoseconds = this.nanoseconds * factor;
+  multiply(factor: number): TimeValue {
+    let seconds = this.seconds * factor;
+    let nanoseconds = this.nanoseconds * factor;
 
-		if (nanoseconds >= TimeUnit.sec.valueOf()) {
-			// Carry seconds.
-			// 向秒位进位。
-			const carry = Math.floor(nanoseconds / TimeUnit.sec);
-			seconds += carry;
-			nanoseconds -= carry * TimeUnit.sec;
-		}
-		return TimeValue.secsAndNs(seconds, nanoseconds);
-	}
+    if (nanoseconds >= TimeUnit.sec.valueOf()) {
+      // Carry seconds.
+      const carry = Math.floor(nanoseconds / TimeUnit.sec);
+      seconds += carry;
+      nanoseconds -= carry * TimeUnit.sec;
+    }
+    return TimeValue.secsAndNs(seconds, nanoseconds);
+  }
 
-	difference(other: TimeValue): TimeValue {
-		if (this.isEarlierThan(other)) {
-			return other.subtract(this);
-		} else {
-			return this.subtract(other);
-		}
-	}
+  difference(other: TimeValue): TimeValue {
+    if (this.isEarlierThan(other)) {
+      return other.subtract(this);
+    } else {
+      return this.subtract(other);
+    }
+  }
 
-	/**
-	 * Return true if this time value denotes a time interval of equal length as
-	 * the interval encoded by the time value given as a parameter.
-	 * 判断当前时间值表示的时长是否与参数时间值相等。
-	 * @param other The time value to compare to this one.
-	 */
-	isEqualTo(other: TimeValue): boolean {
-		return this.seconds === other.seconds && this.nanoseconds === other.nanoseconds;
-	}
+  /**
+   * Return true if this time value denotes a time interval of equal length as
+   * the interval encoded by the time value given as a parameter.
+   * @param other The time value to compare to this one.
+   */
+  isEqualTo(other: TimeValue): boolean {
+    return (
+      this.seconds === other.seconds && this.nanoseconds === other.nanoseconds
+    );
+  }
 
-	/**
-	 * Return true if this denotes a time interval of length zero.
-	 * 判断此时间值表示的时间间隔是否为零。
-	 */
-	isZero(): boolean {
-		if (this.seconds === 0 && this.nanoseconds === 0) {
-			return true;
-		} else {
-			return false;
-		}
-	}
+  /**
+   * Return true if this denotes a time interval of length zero.
+   */
+  isZero(): boolean {
+    if (this.seconds === 0 && this.nanoseconds === 0) {
+      return true;
+    } else {
+      return false;
+    }
+  }
 
-	isNever(): boolean {
-		if (this.seconds === Number.MIN_SAFE_INTEGER && this.nanoseconds === 0) {
-			return true;
-		} else {
-			return false;
-		}
-	}
+  isNever(): boolean {
+    if (this.seconds === Number.MIN_SAFE_INTEGER && this.nanoseconds === 0) {
+      return true;
+    } else {
+      return false;
+    }
+  }
 
-	isForever(): boolean {
-		if (this.seconds === Number.MAX_SAFE_INTEGER) {
-			return true;
-		} else {
-			return false;
-		}
-	}
+  isForever(): boolean {
+    if (this.seconds === Number.MAX_SAFE_INTEGER) {
+      return true;
+    } else {
+      return false;
+    }
+  }
 
-	/**
-	 * Return true if this time value denotes a time interval of smaller length
-	 * than the time interval encoded by the time value given as a parameter;
-	 * return false otherwise.
-	 * 判断当前时间值表示的时长是否小于参数时间值；否则返回 false。
-	 *
-	 * NOTE: Performing this comparison involves a conversion to a big integer
-	 * and is therefore relatively costly.
-	 * 注意：此比较需要转换为大整数，因此开销相对较高。
-	 *
-	 * @param other The time value to compare to this one.
-	 * @see {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt|BigInt} for further information.
-	 */
-	isEarlierThan(other: TimeValue): boolean {
-		if (this.seconds < other.seconds) {
-			return true;
-		}
-		if (this.seconds === other.seconds && this.nanoseconds < other.nanoseconds) {
-			return true;
-		}
-		return false;
-	}
+  /**
+   * Return true if this time value denotes a time interval of smaller length
+   * than the time interval encoded by the time value given as a parameter;
+   * return false otherwise.
+   *
+   * NOTE: Performing this comparison involves a conversion to a big integer
+   * and is therefore relatively costly.
+   *
+   * @param other The time value to compare to this one.
+   * @see {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt|BigInt} for further information.
+   */
+  isEarlierThan(other: TimeValue): boolean {
+    if (this.seconds < other.seconds) {
+      return true;
+    }
+    if (
+      this.seconds === other.seconds &&
+      this.nanoseconds < other.nanoseconds
+    ) {
+      return true;
+    }
+    return false;
+  }
 
-	/**
-	 * Return true if this time value is later than the time given as a parameter.
-	 * 判断此时间值是否晚于给定时间。
-	 *
-	 * @param other The time value to compare to this one.
-	 */
-	isLaterThan(other: TimeValue): boolean {
-		if (this.seconds > other.seconds) {
-			return true;
-		}
-		if (this.seconds === other.seconds && this.nanoseconds > other.nanoseconds) {
-			return true;
-		}
-		return false;
-	}
+  /**
+   * Return true if this time value is later than the time given as a parameter.
+   *
+   * @param other The time value to compare to this one.
+   */
+  isLaterThan(other: TimeValue): boolean {
+    if (this.seconds > other.seconds) {
+      return true;
+    }
+    if (
+      this.seconds === other.seconds &&
+      this.nanoseconds > other.nanoseconds
+    ) {
+      return true;
+    }
+    return false;
+  }
 
-	/**
-	 * Return a millisecond representation of this time value.
-	 * 返回此时间值对应的毫秒数。
-	 */
-	public toMilliseconds(): number {
-		return this.seconds * 1000 + Math.ceil(this.nanoseconds / 1000000);
-	}
+  /**
+   * Return a millisecond representation of this time value.
+   */
+  public toMilliseconds(): number {
+    return this.seconds * 1000 + Math.ceil(this.nanoseconds / 1000000);
+  }
 
-	/**
-	 * Print the number of seconds and nanoseconds in the time interval encoded
-	 * by this time value.
-	 * 返回此时间值表示的秒数和纳秒数。
-	 */
-	public toString(): string {
-		return `(${this.seconds} secs; ${this.nanoseconds} nsecs)`;
-	}
+  /**
+   * Print the number of seconds and nanoseconds in the time interval encoded
+   * by this time value.
+   */
+  public toString(): string {
+    return `(${this.seconds} secs; ${this.nanoseconds} nsecs)`;
+  }
 
-	/**
-	 * Return a tuple that holds the seconds and remaining nanoseconds that
-	 * jointly represent this time value.
-	 * 返回一个元组，其中的秒数和剩余纳秒数共同表示此时间值。
-	 */
-	public toTimeTuple(): [number, number] {
-		return [this.seconds, this.nanoseconds];
-	}
+  /**
+   * Return a tuple that holds the seconds and remaining nanoseconds that
+   * jointly represent this time value.
+   */
+  public toTimeTuple(): [number, number] {
+    return [this.seconds, this.nanoseconds];
+  }
 
-	/**
-	 * Give a value and time unit, return a new time value.
-	 *
-	 * The value is a `number` that is required to be
-	 * a positive integer. The time unit must be a member of the `TimeUnit` enum.
-	 * 根据数值和时间单位创建新的时间值。数值必须为正整数，时间单位必须属于 `TimeUnit` 枚举。
-	 * @param value A number (which must be a positive integer) that denotes
-	 * the length of the specified time interval, expressed as a multiple of
-	 * the given time unit.
-	 * @param unit The unit of measurement that applies to the given value.
-	 * @returns
-	 */
-	public static withUnits(value: number, unit: TimeUnit): TimeValue {
-		if (!Number.isInteger(value)) {
-			throw new Error("Non-integer time values are illegal.");
-		}
-		if (value < 0) {
-			throw new Error("Negative time values are illegal.");
-		}
+  /**
+   * Get a 64 bit binary, little endian representation of this TimeValue.
+   * Used by federates.
+   */
+  public toBinary(): Buffer {
+    const buff = Buffer.alloc(8);
+    if (this.seconds === Number.MIN_SAFE_INTEGER) {
+      buff.writeBigUInt64LE(BigInt(0x8000000000000000n), 0);
+    } else if (this.seconds === Number.MAX_SAFE_INTEGER) {
+      buff.writeBigUInt64LE(BigInt(0x7fffffffffffffffn), 0);
+    } else {
+      const billion = BigInt(TimeUnit.sec);
+      const bigTime = BigInt(this.nanoseconds) + BigInt(this.seconds) * billion;
 
-		const billion = BigInt(TimeUnit.sec);
+      // Ensure the TimeValue fits into a 64 unsigned integer.
+      const clampedTime = BigInt.asUintN(64, bigTime);
+      if (clampedTime !== bigTime) {
+        throw new Error(
+          `TimeValue ${this.toString()} is too big to fit into ` +
+            "a 64 bit unsigned integer"
+        );
+      }
+      buff.writeBigUInt64LE(bigTime, 0);
+    }
+    return buff;
+  }
 
-		// To avoid overflow and floating point errors, work with BigInts.
-		// 为避免溢出和浮点误差，使用 BigInt 进行运算。
-		const bigT = BigInt(value) * BigInt(unit);
-		const bigSeconds = bigT / billion;
+  /**
+   * Create a TimeValue from a 64bit little endian unsigned integer in a buffer.
+   * @param buffer A 64 bit unsigned integer. Little endian.
+   */
+  public static fromBinary(buffer: Buffer): TimeValue {
+    const billion = BigInt(TimeUnit.sec);
 
-		if (bigSeconds > Number.MAX_SAFE_INTEGER) {
-			throw new Error("Unable to instantiate time value: value too large.");
-		}
-		return TimeValue.secsAndNs(Number(bigSeconds), Number(bigT % billion));
-	}
+    // To avoid overflow and floating point errors, work with BigInts.
+    const bigTime = buffer.readBigUInt64LE(0);
+    if (bigTime === BigInt(0x8000000000000000n)) {
+      return TimeValue.never();
+    } else if (bigTime === BigInt(0x7fffffffffffffffn)) {
+      return TimeValue.forever();
+    }
+
+    const bigSeconds = bigTime / billion;
+    const bigNSeconds = bigTime % billion;
+
+    return TimeValue.secsAndNs(Number(bigSeconds), Number(bigNSeconds));
+  }
+
+  /**
+   * Give a value and time unit, return a new time value.
+   *
+   * The value is a `number` that is required to be
+   * a positive integer. The time unit must be a member of the `TimeUnit` enum.
+   * @param value A number (which must be a positive integer) that denotes
+   * the length of the specified time interval, expressed as a multiple of
+   * the given time unit.
+   * @param unit The unit of measurement that applies to the given value.
+   * @returns
+   */
+  public static withUnits(value: number, unit: TimeUnit): TimeValue {
+    if (!Number.isInteger(value)) {
+      throw new Error("Non-integer time values are illegal.");
+    }
+    if (value < 0) {
+      throw new Error("Negative time values are illegal.");
+    }
+
+    const billion = BigInt(TimeUnit.sec);
+
+    // To avoid overflow and floating point errors, work with BigInts.
+    const bigT = BigInt(value) * BigInt(unit);
+    const bigSeconds = bigT / billion;
+
+    if (bigSeconds > Number.MAX_SAFE_INTEGER) {
+      throw new Error("Unable to instantiate time value: value too large.");
+    }
+    return TimeValue.secsAndNs(Number(bigSeconds), Number(bigT % billion));
+  }
 }
 
 /**
@@ -327,253 +375,324 @@ export class TimeValue {
  * time elapsed since Epoch) paired with a microstep index to keep track of
  * iterations in superdense time. For each such iteration, `time` remains
  * the same, but `microstep` is incremented.
- * 超密集时间中的一个时刻，由时间值 `time`（即自纪元以来经过的时间）和微步索引组成，用于跟踪超密集时间中的迭代。
- * 每次迭代中，`time` 保持不变，`microstep` 递增。
  */
 export class Tag {
-	/**
-		 * Time elapsed since Epoch.
-	 * 自纪元以来经过的时间。
-	 */
-	readonly time: TimeValue;
+  /**
+   * Time elapsed since Epoch.
+   */
+  readonly time: TimeValue;
 
-	/**
-	 * Create a new tag using a time value and a microstep.
-	 * 使用时间值和微步创建新标签。
-	 * @param timeSinceEpoch Time elapsed since Epoch.
-	 * @param microstep Superdense time index.
-	 */
-	constructor(
-		timeSinceEpoch: TimeValue,
-		readonly microstep: number = 0,
-	) {
-		if (!Number.isInteger(microstep)) {
-			throw new Error("Microstep must be integer.");
-		}
-		if (microstep < 0) {
-			throw new Error("Microstep must be positive.");
-		}
-		this.time = timeSinceEpoch;
-	}
+  /**
+   * Create a new tag using a time value and a microstep.
+   * @param timeSinceEpoch Time elapsed since Epoch.
+   * @param microstep Superdense time index.
+   */
+  constructor(
+    timeSinceEpoch: TimeValue,
+    readonly microstep: number = 0
+  ) {
+    if (!Number.isInteger(microstep)) {
+      throw new Error("Microstep must be integer.");
+    }
+    if (microstep < 0) {
+      throw new Error("Microstep must be positive.");
+    }
+    this.time = timeSinceEpoch;
+  }
 
-	/**
-	 * Return `true` if this time instant is earlier than the tag given as a
-	 * parameter, false otherwise. For two tags with an equal `time`, one
-	 * instant is earlier than the other if its `microstep` is less than the
-	 * `microstep` of the other.
-	 * @param other The time instant to compare against this one.
-	 */
-	isSmallerThan(other: Tag): boolean {
-		return this.time.isEarlierThan(other.time) || (this.time.isEqualTo(other.time) && this.microstep < other.microstep);
-	}
+  /**
+   * Return `true` if this time instant is earlier than the tag given as a
+   * parameter, false otherwise. For two tags with an equal `time`, one
+   * instant is earlier than the other if its `microstep` is less than the
+   * `microstep` of the other.
+   * @param other The time instant to compare against this one.
+   */
+  isSmallerThan(other: Tag): boolean {
+    return (
+      this.time.isEarlierThan(other.time) ||
+      (this.time.isEqualTo(other.time) && this.microstep < other.microstep)
+    );
+  }
 
-	/**
-	 * Return `true` if the tag is smaller than or equal to the tag given as a parameter.
-	 * @param other The time instant to compare against this one.
-	 */
-	isSmallerThanOrEqualTo(other: Tag): boolean {
-		return !this.isGreaterThan(other);
-	}
+  /**
+   * Return `true` if the tag is smaller than or equal to the tag given as a parameter.
+   * @param other The time instant to compare against this one.
+   */
+  isSmallerThanOrEqualTo(other: Tag): boolean {
+    return !this.isGreaterThan(other);
+  }
 
-	/**
-	 * Return `true` if the tag is greater than the tag given as a parameter.
-	 * @param other The time instant to compare against this one.
-	 */
-	isGreaterThan(other: Tag): boolean {
-		return this.time.isLaterThan(other.time) || (this.time.isEqualTo(other.time) && this.microstep > other.microstep);
-	}
+  /**
+   * Return `true` if the tag is greater than the tag given as a parameter.
+   * @param other The time instant to compare against this one.
+   */
+  isGreaterThan(other: Tag): boolean {
+    return (
+      this.time.isLaterThan(other.time) ||
+      (this.time.isEqualTo(other.time) && this.microstep > other.microstep)
+    );
+  }
 
-	/**
-	 * Return `true` if the tag is greater than or equal to the tag given as a parameter.
-	 * @param other The time instant to compare against this one.
-	 */
-	isGreaterThanOrEqualTo(other: Tag): boolean {
-		return !this.isSmallerThan(other);
-	}
+  /**
+   * Return `true` if the tag is greater than or equal to the tag given as a parameter.
+   * @param other The time instant to compare against this one.
+   */
+  isGreaterThanOrEqualTo(other: Tag): boolean {
+    return !this.isSmallerThan(other);
+  }
 
-	/**
-	 * Return `true` if this tag is simultaneous with the tag given as
-	 * a parameter, false otherwise. Both `time` and `microstep` must be equal
-	 * for two tags to be simultaneous.
-	 * @param other The time instant to compare against this one.
-	 */
-	isSimultaneousWith(other: Tag): boolean {
-		return this.time.isEqualTo(other.time) && this.microstep === other.microstep;
-	}
+  /**
+   * Return `true` if this tag is simultaneous with the tag given as
+   * a parameter, false otherwise. Both `time` and `microstep` must be equal
+   * for two tags to be simultaneous.
+   * @param other The time instant to compare against this one.
+   */
+  isSimultaneousWith(other: Tag): boolean {
+    return (
+      this.time.isEqualTo(other.time) && this.microstep === other.microstep
+    );
+  }
 
-	/**
-	 * Get a new time instant that represents this time instant plus
-	 * the given delay. The `microstep` of this time instant is ignored;
-	 * the returned time instant has a `microstep` of zero if the delay
-	 * is greater than zero. If the delay equals zero or is undefined,
-	 * the tag is returned unchanged with its current `microstep`.
-	 * 获取表示当前时刻加上给定延迟的新时刻。当前时刻的 `microstep` 会被忽略；延迟大于零时，返回时刻的 `microstep` 为零。
-	 * 延迟为零或未定义时，原样返回当前标签及其 `microstep`。
-	 * @param delay The time interval to add to this time instant.
-	 */
-	getLaterTag(delay: TimeValue | undefined): Tag {
-		if (delay === undefined) {
-			return this;
-		} else if (delay.isZero()) {
-			return new Tag(this.time, this.microstep + 1);
-		} else {
-			return new Tag(delay.add(this.time), 0);
-		}
-	}
+  /**
+   * Get a new time instant that represents this time instant plus
+   * the given delay. The `microstep` of this time instant is ignored;
+   * the returned time instant has a `microstep` of zero if the delay
+   * is greater than zero. If the delay equals zero or is undefined,
+   * the tag is returned unchanged with its current `microstep`.
+   * @param delay The time interval to add to this time instant.
+   */
+  getLaterTag(delay: TimeValue | undefined): Tag {
+    if (delay === undefined) {
+      return this;
+    } else if (delay.isZero()) {
+      return new Tag(this.time, this.microstep + 1);
+    } else {
+      return new Tag(delay.add(this.time), 0);
+    }
+  }
 
-	/**
-	 * Get a new time instant that has the same `time` but n `microsteps` later.
-	 * 获取时间值相同、但微步向后移动 n 步的新时刻。
-	 */
-	getMicroStepsLater(n: number): Tag {
-		return new Tag(this.time, this.microstep + n);
-	}
+  /**
+   * Get a new time instant that has the same `time` but n `microsteps` later.
+   */
+  getMicroStepsLater(n: number): Tag {
+    return new Tag(this.time, this.microstep + n);
+  }
 
-	/**
-	 * Obtain a time interval that represents the absolute (i.e., positive) time
-	 * difference between this time interval and the tag given as a parameter.
-	 * @param other The time instant for which to compute the absolute
-	 * difference with this time instant.
-	 */
-	getTimeDifference(other: Tag): TimeValue {
-		if (this.isSmallerThan(other)) {
-			return other.time.subtract(this.time);
-		} else {
-			return this.time.subtract(other.time);
-		}
-	}
+  /**
+   * Obtain a time interval that represents the absolute (i.e., positive) time
+   * difference between this time interval and the tag given as a parameter.
+   * @param other The time instant for which to compute the absolute
+   * difference with this time instant.
+   */
+  getTimeDifference(other: Tag): TimeValue {
+    if (this.isSmallerThan(other)) {
+      return other.time.subtract(this.time);
+    } else {
+      return this.time.subtract(other.time);
+    }
+  }
 
-	/**
-	 * Return a human-readable string presentation of this time instant.
-	 * 返回此时刻的可读字符串表示。
-	 */
-	public toString(): string {
-		return `(${this.time.toString()}, ${this.microstep})`;
-	}
+  /**
+   * Return a human-readable string presentation of this time instant.
+   */
+  public toString(): string {
+    return `(${this.time.toString()}, ${this.microstep})`;
+  }
 
+  /**
+   * Get a 12-byte buffer for the tag.
+   * Used by federates.
+   */
+  public toBinary(): Buffer {
+    const timeBuffer = this.time.toBinary();
+    const buf = Buffer.alloc(12);
+    timeBuffer.copy(buf, 0, 0);
+    buf.writeInt32LE(this.microstep, 8);
+    return buf;
+  }
 
+  /**
+   * Create a Tag from 8-byte TimeValue and 4-byte microstep in a buffer.
+   * @param buffer A buffer of TimeValue and microstep.
+   */
+  public static fromBinary(buffer: Buffer): Tag {
+    const timeBuffer = Buffer.alloc(8);
+    buffer.copy(timeBuffer, 0, 0, 8);
+    const time = TimeValue.fromBinary(timeBuffer);
+    const microstep = buffer.readUInt32LE(8);
+
+    return new Tag(time, microstep);
+  }
 }
 
 /**
  * A descriptor to be used when scheduling events to denote as to whether
  * an event should occur with a delay relative to _physical time_ or _logical
  * time_.
- * 调度事件时使用的描述符，用于指明事件延迟相对于物理时间还是逻辑时间。
  */
 export enum Origin {
-	physical = "physical",
-	logical = "logical",
+  physical = "physical",
+  logical = "logical"
 }
-
-/**
- * 当前物理时间的单调毫秒值，仅用于测量已经过的时间。
- */
-function nowMonotonicMs(): number {
-	return typeof performance !== "undefined" ? performance.now() : Date.now();
-}
-
-/**
- * 当前物理时间的 epoch 毫秒值。浏览器和 Node 都提供 performance；
- * performance.timeOrigin 给出本次运行的 epoch 基准。
- */
-function nowEpochMs(): number {
-	if (typeof performance !== "undefined") {
-		const origin = Number.isFinite(performance.timeOrigin) ? performance.timeOrigin : Date.now() - performance.now();
-		return origin + performance.now();
-	}
-	return Date.now();
-}
-
-/**
- * 物理时间源。运行时只通过这个接口读取物理时间，测试和回放可以注入固定时钟。
- */
-export interface Clock {
-	now(): TimeValue;
-}
-
-function readSystemTime(): TimeValue {
-	const t = nowEpochMs();
-	const seconds = Math.floor(t / 1000);
-	let nanoseconds = Math.round((t - seconds * 1000) * 1_000_000);
-
-	if (nanoseconds >= TimeUnit.sec) {
-		return TimeValue.secsAndNs(seconds + 1, nanoseconds - TimeUnit.sec);
-	}
-	return TimeValue.secsAndNs(seconds, nanoseconds);
-}
-
-const systemClock: Clock = { now: readSystemTime };
-let activeClock: Clock = systemClock;
 
 /**
  * Return a time value that reflects the current physical time as reported
- * by the platform, or by the injected Clock.
+ * by the platform.
  */
 export function getCurrentPhysicalTime(): TimeValue {
-	return activeClock.now();
-}
-
-/** 替换物理时间源；传入固定时钟即可做确定性测试。 */
-export function setClock(clock: Clock): void {
-	activeClock = clock;
-}
-
-/** 恢复系统时钟。 */
-export function resetClock(): void {
-	activeClock = systemClock;
+  const t = MicroTime.now();
+  const seconds: number = Math.floor(t / 1000000);
+  const nseconds: number = t * 1000 - seconds * TimeUnit.sec;
+  return TimeValue.secsAndNs(seconds, nseconds);
 }
 
 /**
- * Alarm 只依赖 performance 与 setTimeout，可在浏览器和 Node 中运行。
- * 逻辑语义保持不变：到期执行 task；未到期时最多每 25ms 轮询一次。
+ * Simple but accurate alarm that makes use of high-resolution timer.
+ * The algorithm is inspired by nanotimer, written by Kevin Briggs.
+ * @author Marten Lohstroh (marten@berkeley.edu)
  */
 export class Alarm {
-	private timer: ReturnType<typeof setTimeout> | undefined;
-	private startMs = 0;
-	private delayMs = 0;
+  /**
+   * Handle for regular timeout, used for delays > 25 ms.
+   */
+  deferredRef: NodeJS.Timeout | undefined;
 
-	/** 是否已经设置了一个尚未执行的 alarm。 */
-	active = false;
+  /**
+   * Handle for immediate, used for polling once the remaining delay is < 25
+   * ms.
+   */
+  immediateRef: NodeJS.Immediate | undefined;
 
-	/** 取消当前 alarm。 */
-	unset(): void {
-		if (this.timer !== undefined) {
-			clearTimeout(this.timer);
-			this.timer = undefined;
-		}
-		this.active = false;
-	}
+  /**
+   * Delay in terms of milliseconds, used when deferring to regular timeout.
+   */
+  loResDelay = 0;
 
-	private try(task: () => void, callback?: (waitTime: TimeValue) => void): void {
-		const elapsed = nowMonotonicMs() - this.startMs;
+  /**
+   * Start of the delay interval; tuple of seconds and nanoseconds.
+   */
+  hiResStart: [number, number] = [0, 0];
 
-		if (elapsed >= this.delayMs) {
-			this.timer = setTimeout(() => {
-				this.timer = undefined;
-				if (!this.active) return;
-				this.active = false;
-				task();
-				callback?.(TimeValue.msecs(Math.max(0, Math.round(elapsed))));
-			}, 0);
-			return;
-		}
+  /**
+   * The delay interval in high resolution; tuple of seconds and nanoseconds.
+   */
+  hiResDelay: [number, number] = [0, 0];
 
-		const wait = Math.min(this.delayMs - elapsed, 25);
-		this.timer = setTimeout(() => this.try(task, callback), wait);
-		this.active = true;
-	}
+  /**
+   * Indicates whether the alarm has been set or not.
+   */
+  active = false;
 
-	/**
-	 * Set the alarm.
-	 * @param task The task to be performed.
-	 * @param delay The time has to elapse before the task can be performed.
-	 * @param callback Optional callback used to report the wait time.
-	 */
-	public set(task: () => void, delay: TimeValue, callback?: (waitTime: TimeValue) => void): void {
-		if (this.active) this.unset();
-		this.delayMs = delay.toMilliseconds();
-		this.startMs = nowMonotonicMs();
-		this.active = true;
-		this.try(task, callback);
-	}
+  /**
+   * Disable any scheduled timeouts or immediate events, and set the timer to
+   * inactive.
+   */
+  unset(): void {
+    if (this.deferredRef != null) {
+      clearTimeout(this.deferredRef);
+      this.deferredRef = undefined;
+    }
+
+    if (this.immediateRef != null) {
+      clearImmediate(this.immediateRef);
+      this.immediateRef = undefined;
+    }
+
+    this.active = false;
+  }
+
+  /**
+   * Once the alarm has been initialized, see if the task can be performed or
+   * a longer wait is necessary.
+   * @param task The task to perform.
+   * @param callback Optional callback used to report the wait time.
+   */
+  private try(
+    task: () => void,
+    callback?: (waitTime: TimeValue) => void
+  ): void {
+    // Record the current time.
+    const hiResDif = process.hrtime(this.hiResStart);
+
+    // See whether the requested delay has elapsed.
+    if (
+      this.hiResDelay[0] < hiResDif[0] ||
+      (this.hiResDelay[0] === hiResDif[0] && this.hiResDelay[1] < hiResDif[1])
+    ) {
+      // No more immediates a scheduled.
+      this.immediateRef = undefined;
+
+      // The delay has elapsed; perform the task.
+      if (this.active) {
+        // If this attempt is the result of a deferred request, perform
+        // the task synchronously.
+        this.active = false;
+        task();
+        if (callback != null) {
+          callback(TimeValue.secsAndNs(...hiResDif));
+        }
+      } else {
+        // If this attempt is the result of a direct call to `set`, push
+        // task onto the nextTick queue. This unwinds the stack, but it
+        // bypasses the regular event queue. If events are recursively
+        // requested to be performed with zero or near zero delay, this
+        // will not cause the call stack to exceed its maximum size, but
+        // it will starve I/O.
+        this.active = true;
+        process.nextTick(() => {
+          if (this.active) {
+            this.active = false;
+            task();
+            if (callback != null) {
+              callback(TimeValue.secsAndNs(...hiResDif));
+            }
+          }
+        });
+      }
+    } else {
+      // The delay has not yet elapsed.
+      // The following logic is based on the implementation of nanotimer.
+      if (this.loResDelay > 25) {
+        if (!this.active) {
+          this.deferredRef = setTimeout(() => {
+            this.try(task, callback);
+          }, this.loResDelay - 25);
+        } else {
+          this.deferredRef = undefined;
+          this.immediateRef = setImmediate(() => {
+            this.try(task, callback);
+          });
+        }
+      } else {
+        this.immediateRef = setImmediate(() => {
+          this.try(task, callback);
+        });
+      }
+      this.active = true;
+    }
+  }
+
+  /**
+   * Set the alarm.
+   * @param task The task to be performed.
+   * @param delay The time has to elapse before the task can be performed.
+   * @param callback Optional callback used to report the wait time.
+   */
+  public set(
+    task: () => void,
+    delay: TimeValue,
+    callback?: (waitTime: TimeValue) => void
+  ): void {
+    // Reset the alarm if it was already active.
+    if (this.active) {
+      this.unset();
+    }
+    // Compute the delay
+    this.hiResDelay = delay.toTimeTuple();
+    this.loResDelay = delay.toMilliseconds();
+
+    // Record the beginning of the delay interval.
+    this.hiResStart = process.hrtime();
+    this.try(task, callback);
+  }
 }
