@@ -128,6 +128,9 @@ export class Timer extends ScheduledTrigger<Tag> implements Read<Tag> {
  * actuation or side effect.
  */
 export abstract class Reactor extends Component {
+	/** 类型标记：供 `Component` 识别反应器。 */
+	readonly _isReactor = true;
+
 	/**
 	 * Data structure to keep track of registered components.
 	 * Note: declare this class member before any other ones as they may
@@ -1714,7 +1717,7 @@ export class App extends Reactor {
 		}
 
 		public getCurrentPhysicalTime(): TimeValue {
-			return getCurrentPhysicalTime();
+			return this.app._getPhysicalTime();
 		}
 
 		public getStartTag(): Tag {
@@ -1730,7 +1733,7 @@ export class App extends Reactor {
 		}
 
 		public getElapsedPhysicalTime(): TimeValue {
-			return getCurrentPhysicalTime().subtract(this.app._startOfExecution);
+			return this.app._getPhysicalTime().subtract(this.app._startOfExecution);
 		}
 
 		public sendRTIMessage<T>(data: T, destFederateID: number, destPortID: number): void {
@@ -1796,7 +1799,7 @@ export class App extends Reactor {
 		public initialize(timer: Timer): void {
 			if (this.app._active) {
 				Log.debug(this, () => `Scheduling timer ${timer._getFullyQualifiedName()}`);
-				console.log(`>>>>>>>>>Scheduling timer ${timer._getFullyQualifiedName()}`);
+				Log.debug(this, () => `Scheduling timer ${timer._getFullyQualifiedName()}`);
 				// Schedule relative to the current tag.
 				let nextTag: Tag | null = null;
 				if (!timer.offset.isZero()) {
@@ -1810,7 +1813,7 @@ export class App extends Reactor {
 					this.schedule(new TaggedEvent(timer, nextTag, nextTag));
 				}
 			} else {
-				console.log(`>>>>>>>>>Postponed Scheduling of timer ${timer._getFullyQualifiedName()}`);
+				Log.debug(this, () => `Postponed scheduling of timer ${timer._getFullyQualifiedName()}`);
 				// If execution hasn't started yet, collect the timers.
 				// They will be initialized once it is known what the start time is.
 				this.app._timersToSchedule.add(timer);
@@ -2164,7 +2167,7 @@ export class App extends Reactor {
 	 * loop. This prevents the system from being overwhelmed with external
 	 * stimuli.
 	 */
-	private _next(): void {
+	protected _next(): void {
 		let nextEvent = this._eventQ.peek();
 		if (nextEvent != null || !this._isDone) {
 			if (nextEvent != null && this._isDone) {
@@ -2180,7 +2183,7 @@ export class App extends Reactor {
 				// If it is too early to handle the next event, set a timer for it
 				// (unless the "fast" option is enabled), and give back control to
 				// the JS event loop.
-				if (getCurrentPhysicalTime().isEarlierThan(nextEvent.tag.time) && !this._fast) {
+				if (this._getPhysicalTime().isEarlierThan(nextEvent.tag.time) && !this._fast) {
 					this._setAlarmOrYield(nextEvent.tag);
 					return;
 				}
@@ -2221,17 +2224,37 @@ export class App extends Reactor {
 				this._setAlarmOrYield(nextEvent.tag);
 			} else {
 				// The queue is empty, and no end of execution has been specified.
-				if (this._keepAlive) {
-					// Keep alive: snooze and wake up later.
-					Log.globalLogger.debug("Going to sleep.");
-					this.snooze.asSchedulable(this._getKey(this.snooze)).schedule(this._advanceMessageInterval, this._currentTag);
-				} else {
-					// Don't keep alive: initiate shutdown.
-					Log.globalLogger.debug("Initiating shutdown.");
-					this._shutdown();
-				}
+				this._onEventQueueEmpty();
 			}
 		}
+	}
+
+	/**
+	 * 事件队列已空且没有指定执行结束时间时调用。
+	 *
+	 * 默认行为：`keepAlive` 为真时暂停一段时间后再唤醒，否则开始关闭流程。
+	 * 由外部驱动的子类覆盖它，使运行停在当前标签等待后续事件。
+	 */
+	protected _onEventQueueEmpty(): void {
+		if (this._keepAlive) {
+			// Keep alive: snooze and wake up later.
+			Log.globalLogger.debug("Going to sleep.");
+			this.snooze.asSchedulable(this._getKey(this.snooze)).schedule(this._advanceMessageInterval, this._currentTag);
+		} else {
+			// Don't keep alive: initiate shutdown.
+			Log.globalLogger.debug("Initiating shutdown.");
+			this._shutdown();
+		}
+	}
+
+	/**
+	 * 当前物理时间。
+	 *
+	 * 时间门、起始时刻、物理动作的标签与反应读到的物理时间都取自这里。
+	 * 运行在宿主中的子类覆盖它，使物理时间由宿主给出。
+	 */
+	protected _getPhysicalTime(): TimeValue {
+		return getCurrentPhysicalTime();
 	}
 
 	/**
@@ -2260,7 +2283,7 @@ export class App extends Reactor {
 			return;
 		}
 
-		const physicalTime = getCurrentPhysicalTime();
+		const physicalTime = this._getPhysicalTime();
 		const timeout = physicalTime.difference(tag.time);
 		if (physicalTime.isEarlierThan(tag.time) && !this._fast) {
 			// Set an alarm to be woken up when the event's tag matches physical
@@ -2362,7 +2385,7 @@ export class App extends Reactor {
 	 */
 	protected _analyzeDependencies(): void {
 		Log.info(this, () => Log.hr);
-		const initStart = getCurrentPhysicalTime();
+		const initStart = this._getPhysicalTime();
 		Log.globalLogger.info(">>> Initializing");
 
 		Log.globalLogger.debug("Initiating startup sequence.");
@@ -2371,7 +2394,7 @@ export class App extends Reactor {
 		// and assign a priority to each reaction in the graph.
 		const apg = this._getPrecedenceGraph();
 
-		console.log(apg.toString());
+		Log.debug(this, () => apg.toString());
 
 		Log.debug(this, () => `Before collapse: ${apg.toString()}`);
 
@@ -2389,7 +2412,7 @@ export class App extends Reactor {
 
 		Log.info(
 			this,
-			() => `>>> Spent ${String(getCurrentPhysicalTime().subtract(initStart))} checking the precedence graph.`,
+			() => `>>> Spent ${String(this._getPhysicalTime().subtract(initStart))} checking the precedence graph.`,
 		);
 	}
 
@@ -2464,7 +2487,7 @@ export class App extends Reactor {
 		this._loadStartupReactions();
 
 		// Use the current physical time to set the app's start of execution.
-		this._determineStartAndEndOfExecution(getCurrentPhysicalTime());
+		this._determineStartAndEndOfExecution(this._getPhysicalTime());
 
 		// Start the main event loop.
 		this._startExecuting();

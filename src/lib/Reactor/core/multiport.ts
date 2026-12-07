@@ -13,6 +13,9 @@ import type { Absent, MultiRead, Variable } from "./types";
  * @author Hokeun Kim <hokeun@berkeley.edu>
  */
 export abstract class MultiPort<T> extends Trigger implements MultiRead<T> {
+	/** 类型标记：供 `Component` 识别多端口。 */
+	readonly _isMultiPort = true;
+
 	/**
 	 * Return all channels of this multiport.
 	 */

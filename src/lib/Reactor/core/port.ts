@@ -89,6 +89,9 @@ interface IOPortManager<T> extends TriggerManager {
 }
 
 export abstract class IOPort<T> extends Port<T> {
+	/** 类型标记：供 `Component` 识别端口，使它不必导入自己的子类。 */
+	readonly _isIOPort = true;
+
 	/**
 	 * Return the value set to this port. Return `Absent` if the connected
 	 * output did not have its value set at the current logical time.

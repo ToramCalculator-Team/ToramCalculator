@@ -13,6 +13,9 @@ export type ReactorClass<T extends Reactor, S> = new (...parameters: ParmList<S>
  * A bank of reactor instances.
  */
 export class Bank<T extends Reactor, S> {
+	/** 类型标记：供 `Component` 识别 bank。 */
+	readonly _isBank = true;
+
 	/**
 	 * Array of reactor instances that constitute the bank.
 	 */

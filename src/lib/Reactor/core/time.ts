@@ -3,7 +3,6 @@
  * @author Marten Lohstroh (marten@berkeley.edu)
  * @author Matt Weber (matt.weber@berkeley.edu)
  */
-import MicroTime from "microtime";
 
 /**
  * Units (and conversion factors from nanoseconds) for time values.
@@ -540,7 +539,8 @@ export enum Origin {
  * by the platform.
  */
 export function getCurrentPhysicalTime(): TimeValue {
-  const t = MicroTime.now();
+  // 自 Epoch 起的微秒数；浏览器与 Node 都提供 performance
+  const t = Math.round((performance.timeOrigin + performance.now()) * 1000);
   const seconds: number = Math.floor(t / 1000000);
   const nseconds: number = t * 1000 - seconds * TimeUnit.sec;
   return TimeValue.secsAndNs(seconds, nseconds);
