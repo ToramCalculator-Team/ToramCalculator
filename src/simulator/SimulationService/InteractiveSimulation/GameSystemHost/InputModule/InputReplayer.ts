@@ -1,4 +1,4 @@
-import type { TimedCommand } from "./GameInput";
+import type { TimedCommand } from "~/simulator/core/Input/GameInput";
 import type { GameInputModule } from "./GameInputModule";
 
 /**

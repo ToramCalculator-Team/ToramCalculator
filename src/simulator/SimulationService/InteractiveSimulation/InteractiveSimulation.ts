@@ -1,10 +1,10 @@
 import type { GameRenderer, GameRendererFactory } from "../../core/GameRenderer/GameRenderer";
 import type { GameRegistry } from "../../core/GameSystem/GameSystem";
 import type { TimedCommand } from "../../core/Input/GameInput";
-import { GameInputController } from "../../core/Input/GameInputController";
 import type { ObserverDeclaration } from "../../core/Observer/Observer";
 import { type ExecutionPlacement, GameSystemHost, type GameSystemStartOptions } from "./GameSystemHost/GameSystemHost";
 import { GameSystemLifecycleController } from "./GameSystemLifecycleController/GameSystemLifecycleController";
+import { InputWriter } from "./InputWriter/InputWriter";
 
 /** 一次模拟实例的创建参数。 */
 export interface InteractiveSimulationSpec {
@@ -29,7 +29,7 @@ export type InteractiveLifecycle = GameSystemLifecycleController<GameSystemStart
 
 /** 实例持有的四个组成模块。 */
 interface InteractiveSimulationModules {
-	input: GameInputController;
+	input: InputWriter;
 	host: GameSystemHost;
 	renderer: GameRenderer;
 	lifecycle: InteractiveLifecycle;
@@ -57,7 +57,7 @@ export class InteractiveSimulation {
 		spec: InteractiveSimulationSpec,
 		games: GameRegistry,
 	): Promise<InteractiveSimulation> {
-		const input = new GameInputController();
+		const input = new InputWriter();
 		const host = await GameSystemHost.create({ execution: spec.execution, games, input: input.buffer });
 
 		let renderer: GameRenderer;
@@ -79,7 +79,7 @@ export class InteractiveSimulation {
 	}
 
 	/** 游戏输入控制器。 */
-	get input(): GameInputController {
+	get input(): InputWriter {
 		this.assertActive();
 		return this.modules.input;
 	}

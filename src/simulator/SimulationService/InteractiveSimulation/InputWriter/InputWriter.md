@@ -1,8 +1,8 @@
-# GameInputController
+# InputWriter
 
 ## 模块职责
 
-`GameInputController` 接收 UI 或业务层产生的输入，写入输入缓冲。
+`InputWriter` 接收 UI 或业务层产生的输入，写入输入缓冲。
 
 1. 接收用户操作和游戏指令。
 2. 持有[输入缓冲](./InputBuffer.md)，经它交付接收到的输入。
@@ -10,7 +10,7 @@
 ## 理想结构
 
 ```typescript
-class GameInputController {
+class InputWriter {
   /** 输入缓冲，创建时交给宿主。 */
   readonly buffer: SharedArrayBuffer;
 

@@ -13,7 +13,7 @@
 ```text
 SimulationService
 ├─ InteractiveSimulation（交互式模拟，至多一个）
-│  ├─ GameInputController
+│  ├─ InputWriter
 │  ├─ GameSystemLifecycleController
 │  ├─ GameSystemHost
 │  │  └─ GameSystem × N

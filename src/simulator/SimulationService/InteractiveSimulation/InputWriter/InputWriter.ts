@@ -1,11 +1,11 @@
-import type { GameInput } from "./GameInput";
-import { createInputBuffer, type InputBufferCapacity, writeInput } from "./InputBuffer";
+import type { GameInput } from "~/simulator/core/Input/GameInput";
+import { createInputBuffer, type InputBufferCapacity, writeInput } from "../InputBuffer/InputBuffer";
 
 /** 输入缓冲的容量。 */
 const CAPACITY: InputBufferCapacity = { stateBytes: 1024, commandLogBytes: 1024 * 1024 };
 
 /** 接收用户输入并发布到输入缓冲的控制器。 */
-export class GameInputController {
+export class InputWriter {
 	/** 输入缓冲，创建时交给宿主。 */
 	readonly buffer: SharedArrayBuffer = createInputBuffer(CAPACITY);
 

@@ -45,7 +45,7 @@ class InteractiveSimulation {
   get lifecycle(): GameSystemLifecycleController<GameSystemStartOptions, readonly TimedCommand[]>;
 
   /** 游戏输入控制器。 */
-  get input(): GameInputController;
+  get input(): InputWriter;
 
   /** 游戏渲染器。 */
   get renderer(): GameRenderer;

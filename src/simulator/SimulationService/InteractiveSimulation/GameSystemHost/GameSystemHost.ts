@@ -1,13 +1,13 @@
 import type { GameRegistry, GameSystem } from "~/simulator/core/GameSystem/GameSystem";
 import type { TimedCommand } from "~/simulator/core/Input/GameInput";
-import type { GameInputModule } from "~/simulator/core/Input/GameInputModule";
-import { InputBufferSampler } from "~/simulator/core/Input/InputBufferSampler";
-import { InputReplayer } from "~/simulator/core/Input/InputReplayer";
 import { EventCollector } from "~/simulator/core/Observer/EventCollector";
 import type { GameObserver, ObserverDeclaration } from "~/simulator/core/Observer/Observer";
 import { StateCollector } from "~/simulator/core/Observer/StateCollector";
 import type { Scheme } from "~/simulator/core/Scheme/Scheme";
 import { HostClock } from "./HostClock/HostClock";
+import type { GameInputModule } from "./InputModule/GameInputModule";
+import { InputBufferSampler } from "./InputModule/InputBufferSampler";
+import { InputReplayer } from "./InputModule/InputReplayer";
 
 /** 推进周期，单位毫秒：输入的可观测分辨率，也是输入与游戏内部工作被处理的延迟上界。 */
 const ADVANCE_PERIOD_MS = 16;

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TimedCommand } from "~/simulator/core/Input/GameInput";
-import { GameInputController } from "~/simulator/core/Input/GameInputController";
 import { InputBufferSampler } from "~/simulator/core/Input/InputBufferSampler";
 import { InputReplayer } from "~/simulator/core/Input/InputReplayer";
+import { InputWriter } from "~/simulator/core/Input/InputWriter";
 import { Recorder } from "~/simulator/core/Observer/Recorder";
 import { runBatchSimulation } from "~/simulator/SimulationService/BatchSimulation/BatchSimulation";
 import { ToramGameSystem } from "./GameSystem";
@@ -24,7 +24,7 @@ describe("ToramGameSystem", () => {
 
 	it("按截止时刻推进：输入在交付的时刻到达世界，没有新的截止时刻时停住", () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const controller = new GameInputController();
+		const controller = new InputWriter();
 		const sampler = new InputBufferSampler(controller.buffer);
 		const interactive = new ToramGameSystem({});
 		system = interactive;
@@ -59,7 +59,7 @@ describe("ToramGameSystem", () => {
 	it("按周期推进录制的输入经批量回放与另一种周期下的回放得到相同的运行记录", async () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
 		const fields = ["world.commandCount", "world.inputState"];
-		const controller = new GameInputController();
+		const controller = new InputWriter();
 		const sampler = new InputBufferSampler(controller.buffer);
 		const recording: TimedCommand[] = [];
 		const interactive = new ToramGameSystem({ initialState: {} });

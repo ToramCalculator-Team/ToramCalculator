@@ -1,6 +1,6 @@
-import type { TimedCommand } from "./GameInput";
+import type { TimedCommand } from "~/simulator/core/Input/GameInput";
+import { createInputBufferReader, type InputBufferReader } from "../../InputBuffer/InputBuffer";
 import type { GameInputModule } from "./GameInputModule";
-import { createInputBufferReader, type InputBufferReader } from "./InputBuffer";
 
 /**
  * 缓冲采集器：读取实时输入的输入模块。

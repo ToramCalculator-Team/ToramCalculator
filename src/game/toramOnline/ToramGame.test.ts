@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GameInputController } from "~/simulator/core/Input/GameInputController";
+import { InputWriter } from "~/simulator/core/Input/InputWriter";
 import { readEvents } from "~/simulator/core/Observer/EventCollector";
 import { readStateSample } from "~/simulator/core/Observer/StateCollector";
 import type { Scheme } from "~/simulator/core/Scheme/Scheme";
@@ -47,7 +47,7 @@ describe("输入控制器到世界", () => {
 
 	it("控制器写入的输入在下一次采样时到达世界", async () => {
 		const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const controller = new GameInputController();
+		const controller = new InputWriter();
 		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
 		await host.start(live);
 
@@ -74,7 +74,7 @@ describe("控制器到状态采集器", () => {
 
 	it("消费端从输出缓冲读到输入引起的状态变化", async () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const controller = new GameInputController();
+		const controller = new InputWriter();
 		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
 		await host.start(live);
 		const { output } = await host.addObserver({
@@ -111,7 +111,7 @@ describe("控制器到状态采集器", () => {
 	});
 
 	it("选择不存在的字段时抛错", async () => {
-		const controller = new GameInputController();
+		const controller = new InputWriter();
 		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
 		await host.start(live);
 		await expect(host.addObserver({ kind: "state", selection: ["world.none"], samplePeriodMs: 8 })).rejects.toThrow(
@@ -126,7 +126,7 @@ describe("控制器到事件采集器", () => {
 
 	async function startHost() {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const controller = new GameInputController();
+		const controller = new InputWriter();
 		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
 		await host.start(live);
 		const send = (name: string) => controller.receive({ kind: "command", target: "p1", name } satisfies ToramInput);
@@ -199,7 +199,7 @@ describe("多方案", () => {
 
 	async function createHost() {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const controller = new GameInputController();
+		const controller = new InputWriter();
 		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
 		return { controller, host };
 	}
