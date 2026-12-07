@@ -1,4 +1,4 @@
-import type { GameInput, GameInputBatch, GameInputPayload } from "../../GameSystem/GameInputModule";
+import type { GameInput, GameInputPayload } from "./GameInput";
 
 /*
  * 输入缓冲布局。设计见 [InputBuffer.md](./InputBuffer.md)。
@@ -94,6 +94,14 @@ export function writeInput(buffer: SharedArrayBuffer, input: GameInput): void {
 	}
 
 	throw new Error(`未知的输入类型: ${String(kind)}`);
+}
+
+/** 一次读取得到的输入。 */
+export interface GameInputBatch {
+	/** 最新的状态；没有新状态时为 undefined。 */
+	readonly state: GameInputPayload | undefined;
+	/** 命令，按写入顺序排列。 */
+	readonly commands: readonly GameInputPayload[];
 }
 
 /** 输入缓冲的读取方：维护自己的读取位置，读取不消费缓冲中的数据。 */

@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GameInputController } from "~/simulator/InteractiveSimulation/GameInputController/GameInputController";
-import { GameSystemHost } from "~/simulator/InteractiveSimulation/GameSystemHost/GameSystemHost";
-import { HostClock } from "~/simulator/InteractiveSimulation/GameSystemHost/HostClock/HostClock";
-import { PeriodicInputSampler } from "~/simulator/InteractiveSimulation/GameSystemHost/PeriodicInputSampler";
-import { readEvents } from "~/simulator/Observer/EventCollector";
-import { readStateSample } from "~/simulator/Observer/StateCollector";
-import type { Scheme } from "~/simulator/Scheme/Scheme";
+import { GameInputController } from "~/simulator/core/Input/GameInputController";
+import { readEvents } from "~/simulator/core/Observer/EventCollector";
+import { readStateSample } from "~/simulator/core/Observer/StateCollector";
+import type { Scheme } from "~/simulator/core/Scheme/Scheme";
+import { GameSystemHost } from "~/simulator/SimulationService/InteractiveSimulation/GameSystemHost/GameSystemHost";
 import { ToramGameSystem } from "./GameSystem";
 import type { ToramInput } from "./Input/ToramInput";
 
@@ -21,30 +19,26 @@ const live = { schemes: [scheme], input: "live" } as const;
 describe("世界的可观察字段", () => {
 	afterEach(() => vi.restoreAllMocks());
 
-	it("状态对象按字段路径读到世界当前的值", async () => {
+	it("状态对象按字段路径读到世界当前的值", () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const controller = new GameInputController();
-		const clock = new HostClock();
-		const system = new ToramGameSystem({
-			mode: "FixedStep",
-			clock,
-			input: new PeriodicInputSampler({ buffer: controller.buffer, samplePeriodMs: 16, recording: [] }),
-		});
+		const system = new ToramGameSystem({});
 		system.initialize();
-		clock.resume();
 		expect(Object.keys(system.state)).toEqual(["world.inputState", "world.commandCount"]);
 		expect(system.state["world.inputState"]).toBeNull();
 		expect(system.state["world.commandCount"]).toBe(0);
 
-		controller.receive({ kind: "state", target: "p1", direction: 1.5, strength: 1 } satisfies ToramInput);
-		controller.receive({ kind: "command", target: "p1", name: "dodge" } satisfies ToramInput);
-		controller.receive({ kind: "command", target: "p1", name: "guard" } satisfies ToramInput);
-		await wait(60);
+		system.advance(
+			[
+				{ timeMs: 16, input: { kind: "state", target: "p1", direction: 1.5, strength: 1 } satisfies ToramInput },
+				{ timeMs: 16, input: { kind: "command", target: "p1", name: "dodge" } satisfies ToramInput },
+				{ timeMs: 16, input: { kind: "command", target: "p1", name: "guard" } satisfies ToramInput },
+			],
+			16,
+		);
 
 		expect(system.state["world.inputState"]).toEqual({ target: "p1", direction: 1.5, strength: 1 });
 		expect(system.state["world.commandCount"]).toBe(2);
 		system.dispose();
-		clock.dispose();
 	});
 });
 

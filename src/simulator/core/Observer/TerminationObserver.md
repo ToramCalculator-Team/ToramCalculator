@@ -5,8 +5,7 @@
 终止观察者主要负责判断一次运行是否结束，并给出终止原因与终止时的逻辑时刻。
 
 1. 按终止条件判断：事件条件、阈值条件与逻辑时间上限。
-2. 识别游戏系统没有后续工作的情况。
-3. 上报终止原因与终止时的逻辑时刻，一次运行上报一次。
+2. 上报终止原因与终止时的逻辑时刻，一次运行上报一次。
 
 ## 理想结构
 
@@ -28,7 +27,7 @@ interface TerminationConditions {
 
 /** 终止判断结果。 */
 interface TerminationResult {
-  /** 终止原因：条件成立、到达时间上限或游戏系统没有后续工作。 */
+  /** 终止原因：条件成立、到达时间上限，或输入序列处理完后游戏系统没有后续工作。 */
   reason: "condition" | "maxTime" | "workExhausted";
   /** 成立的条件；原因是 `condition` 时给出。 */
   condition?: TerminationCondition;
@@ -43,9 +42,6 @@ class TerminationObserver {
    * @throws 条件引用的字段或事件所在的反应器不存在时抛出错误
    */
   constructor(gameSystem: GameSystem, conditions: TerminationConditions);
-
-  /** 按当前状态判断一次；任务在 `initialize` 之后调用一次，此后的判断由工作边界通知驱动。 */
-  check(): void;
 
   /**
    * 登记终止通知。
@@ -76,7 +72,7 @@ class TerminationObserver {
 
 ### 4. 任何运行都会结束
 
-逻辑时间上限必须给出，到达或越过上限的第一个工作边界即终止。游戏系统没有后续工作时不会再有工作边界，这时以 `workExhausted` 终止。同一边界上多个原因成立时，取条件，其次时间上限。终止只上报一次。
+逻辑时间上限必须给出，到达或越过上限的第一个工作边界即终止。同一边界上多个原因成立时，取条件，其次时间上限；终止只上报一次。输入序列处理完后游戏系统没有后续工作时，推进自行返回，由批量任务以 `workExhausted` 结束。
 
 ### 5. 条件成立是正常结束
 

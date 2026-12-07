@@ -1,19 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runBatchSimulation } from "~/simulator/BatchSimulation/BatchSimulation";
-import { InputReplayer } from "~/simulator/GameSystem/InputReplayer";
-import { GameInputController } from "~/simulator/InteractiveSimulation/GameInputController/GameInputController";
-import { HostClock } from "~/simulator/InteractiveSimulation/GameSystemHost/HostClock/HostClock";
-import { ManualRealTime } from "~/simulator/InteractiveSimulation/GameSystemHost/HostClock/ManualRealTime.testUtils";
-import { PeriodicInputSampler } from "~/simulator/InteractiveSimulation/GameSystemHost/PeriodicInputSampler";
-import { Recorder } from "~/simulator/Observer/Recorder";
-import type { TimedCommand } from "~/simulator/Scheme/Scheme";
+import type { TimedCommand } from "~/simulator/core/Input/GameInput";
+import { GameInputController } from "~/simulator/core/Input/GameInputController";
+import { InputBufferSampler } from "~/simulator/core/Input/InputBufferSampler";
+import { InputReplayer } from "~/simulator/core/Input/InputReplayer";
+import { Recorder } from "~/simulator/core/Observer/Recorder";
+import { runBatchSimulation } from "~/simulator/SimulationService/BatchSimulation/BatchSimulation";
 import { ToramGameSystem } from "./GameSystem";
 import type { ToramInput } from "./Input/ToramInput";
-
-/** 交互式模拟使用的输入模块：读取控制器的输入缓冲，并把采到的输入记入录制。 */
-function sampling(controller: GameInputController, recording: TimedCommand[] = []): PeriodicInputSampler {
-	return new PeriodicInputSampler({ buffer: controller.buffer, samplePeriodMs: 16, recording });
-}
 
 const move = { kind: "state", target: "p1", direction: 0.5, strength: 1 } satisfies ToramInput;
 const release = { kind: "state", target: "p1", direction: 0.5, strength: 0 } satisfies ToramInput;
@@ -29,87 +22,67 @@ describe("ToramGameSystem", () => {
 		system = undefined;
 	});
 
-	it("交互式：按时钟推进，暂停时停住，输入经周期采集器到达世界", () => {
+	it("按截止时刻推进：输入在交付的时刻到达世界，没有新的截止时刻时停住", () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const realTime = new ManualRealTime();
-		const clock = new HostClock({ realTime });
 		const controller = new GameInputController();
-		const interactive = new ToramGameSystem({ mode: "FixedStep", clock, input: sampling(controller) });
+		const sampler = new InputBufferSampler(controller.buffer);
+		const interactive = new ToramGameSystem({});
 		system = interactive;
 		interactive.initialize();
-		clock.resume();
 
-		realTime.advanceTo(40);
-		expect(interactive.getLastWorkTime().timeMs).toBe(32);
+		interactive.advance(sampler.read(32), 32);
 		expect(interactive.state["world.inputState"]).toBeNull();
 
 		controller.receive(move);
 		controller.receive(skill);
 		controller.receive(dodge);
-		realTime.advanceTo(50);
+		expect(interactive.state["world.commandCount"]).toBe(0);
+		interactive.advance(sampler.read(48), 48);
 		expect(interactive.getLastWorkTime().timeMs).toBe(48);
 		expect(interactive.state["world.inputState"]).toEqual({ target: "p1", direction: 0.5, strength: 1 });
 		expect(interactive.state["world.commandCount"]).toBe(2);
-
-		clock.pause();
-		const pausedAt = interactive.getLastWorkTime().timeMs;
-		realTime.advanceTo(300);
-		expect(interactive.getLastWorkTime().timeMs).toBe(pausedAt);
-
-		clock.advanceTo(interactive.getNextWorkTime()?.timeMs ?? 0);
-		expect(interactive.getLastWorkTime().timeMs).toBe(pausedAt + 16);
 	});
 
-	it("连续：不接时钟，直接推进到输入指令的时刻", async () => {
+	it("一次交付完整的输入指令队列：直接处理到指令的时刻", () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
-		const commands = [{ timeMs: 10_000, input: dodge }];
-		const continuous = new ToramGameSystem({
-			mode: "Continuous",
-			input: new InputReplayer(commands),
-		});
+		const continuous = new ToramGameSystem({});
 		system = continuous;
-		const finished = new Promise<number>((resolve) => {
-			continuous.onAdvance((time) => {
-				continuous.dispose();
-				resolve(time.timeMs);
-			});
-		});
+		const times: number[] = [];
+		continuous.onAdvance((time) => times.push(time.timeMs));
 		continuous.initialize();
+		continuous.advance([{ timeMs: 10_000, input: dodge }]);
 
-		expect(await finished).toBe(10_000);
+		expect(times).toEqual([0, 10_000]);
 		expect(continuous.state["world.commandCount"]).toBe(1);
 	});
 
-	it("交互式录制的输入经批量回放与宿主时钟下的回放得到相同的运行记录", async () => {
+	it("按周期推进录制的输入经批量回放与另一种周期下的回放得到相同的运行记录", async () => {
 		vi.spyOn(console, "log").mockImplementation(() => undefined);
 		const fields = ["world.commandCount", "world.inputState"];
-		const realTime = new ManualRealTime();
-		const clock = new HostClock({ realTime });
 		const controller = new GameInputController();
+		const sampler = new InputBufferSampler(controller.buffer);
 		const recording: TimedCommand[] = [];
-		const interactive = new ToramGameSystem({
-			mode: "FixedStep",
-			clock,
-			input: sampling(controller, recording),
-			initialState: {},
-		});
+		const interactive = new ToramGameSystem({ initialState: {} });
 		system = interactive;
 		const recorder = new Recorder(interactive, fields);
 		interactive.initialize();
-		recorder.sample();
-		clock.resume();
-
-		realTime.advanceTo(10);
-		controller.receive(move);
-		realTime.advanceTo(40);
-		controller.receive(skill);
-		controller.receive(dodge);
-		realTime.advanceTo(70);
-		controller.receive(release);
-		realTime.advanceTo(112);
+		/** 各推进时刻之前写入的输入。 */
+		const writes: Record<number, () => void> = {
+			16: () => controller.receive(move),
+			48: () => {
+				controller.receive(skill);
+				controller.receive(dodge);
+			},
+			80: () => controller.receive(release),
+		};
+		for (let untilMs = 0; untilMs <= 112; untilMs += 16) {
+			writes[untilMs]?.();
+			const inputs = sampler.read(untilMs);
+			recording.push(...inputs);
+			interactive.advance(inputs, untilMs);
+		}
 		const series = recorder.close();
 
-		// 输入在写入后的下一个采样时刻（16ms 周期）被读到
 		expect(recording.map((command) => command.timeMs)).toEqual([16, 48, 48, 80]);
 		expect(series[0]?.points).toEqual([
 			{ timeMs: 0, value: 0 },
@@ -125,30 +98,20 @@ describe("ToramGameSystem", () => {
 			{ toram: ToramGameSystem },
 		);
 		expect(record.series).toEqual(series);
-		// 批量模拟没有采样周期：最后一条输入处理完即没有后续工作
+		// 批量模拟没有推进周期：最后一条输入处理完即没有后续工作
 		expect(record.termination).toEqual({ reason: "workExhausted", timeMs: 80 });
 
-		// 同一份录制在宿主时钟下回放：按时钟推进到每条指令的时刻，运行记录相同
-		const replayRealTime = new ManualRealTime();
-		const replayClock = new HostClock({ realTime: replayRealTime });
-		const replay = new ToramGameSystem({
-			mode: "FixedStep",
-			clock: replayClock,
-			input: new InputReplayer(recording),
-			initialState: {},
-		});
+		// 同一份录制经回放器按另一种周期交付，运行记录相同
+		const replayer = new InputReplayer(recording);
+		const replay = new ToramGameSystem({ initialState: {} });
 		const replayRecorder = new Recorder(replay, fields);
 		replay.initialize();
-		replayRecorder.sample();
-		replayClock.resume();
-
-		replayRealTime.advanceTo(47);
+		replay.advance(replayer.read(47), 47);
 		expect(replay.getLastWorkTime().timeMs).toBe(16);
 		expect(replay.state["world.commandCount"]).toBe(0);
-		replayRealTime.advanceTo(112);
+		replay.advance(replayer.read(112), 112);
 		expect(replay.getLastWorkTime().timeMs).toBe(80);
 		expect(replayRecorder.close()).toEqual(series);
 		replay.dispose();
-		replayClock.dispose();
 	});
 });

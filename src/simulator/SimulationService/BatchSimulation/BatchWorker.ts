@@ -1,5 +1,5 @@
 import { WorkerPool } from "~/lib/workerPool/WorkerPool";
-import type { GameRegistry } from "../GameSystem/GameSystem";
+import type { GameRegistry } from "../../core/GameSystem/GameSystem";
 import { type BatchSimulationTask, type ExperimentRecord, runBatchSimulation } from "./BatchSimulation";
 
 /** worker 完成握手、可以接收任务时发出的系统消息类型。 */

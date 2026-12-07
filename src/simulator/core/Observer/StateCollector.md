@@ -34,6 +34,14 @@ interface StateSample {
 }
 
 class StateCollector implements GameObserver {
+  /**
+   * @param sources 被观察的游戏系统，每个方案一个
+   * @param advancedToMs 读取这些游戏系统已推进到的逻辑时刻，单位毫秒
+   * @param declaration 字段选择与采样周期
+   * @throws 选择了状态对象中不存在的字段时抛出错误
+   */
+  constructor(sources: readonly StateSource[], advancedToMs: () => number, declaration: StateObserverDeclaration);
+
   /** 创建时按声明与方案数分配的输出缓冲。 */
   readonly output: SharedArrayBuffer;
 
@@ -48,11 +56,11 @@ class StateCollector implements GameObserver {
 
 ### 1. 按采样周期驱动
 
-采样周期是真实时间，由声明给出；倍速只改变逻辑时刻推进的快慢，不改变样本之间的真实时间间隔。采集器持有真实定时器，每个周期读一次宿主时钟得到求值时刻，对连续量按分段参数求值。求值用逻辑时刻，不用墙钟时间。
+采样周期是真实时间，由声明给出；倍速只改变逻辑时刻推进的快慢，不改变样本之间的真实时间间隔。采集器持有真实定时器，每个周期取一次求值时刻，对连续量按分段参数求值。求值用逻辑时刻，不用墙钟时间。
 
-### 2. 求值时刻钳制
+### 2. 求值时刻是已推进到的时刻
 
-求值时刻取 min(宿主时钟当前时刻, getNextWorkTime())。时钟越过尚未处理的工作时，状态参数的有效上界是下一项工作的时刻；不钳制会拿越过有效区间的参数求值。时钟仍停在上一项工作的时刻时，求值时刻沿用该项工作的同刻序号。
+求值时刻取驱动方最近一次推进的截止时刻：到这一时刻为止的工作已全部完成，状态参数在它之前有效。它仍是上一项工作的时刻时，求值时刻沿用该项工作的同刻序号。
 
 ### 3. 状态方程在执行端
 

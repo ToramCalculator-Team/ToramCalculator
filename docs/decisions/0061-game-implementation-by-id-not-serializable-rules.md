@@ -3,7 +3,7 @@
 - **状态**: Accepted
 - **日期**: 2026-12-03
 - **决策层**: 跨层（引擎 / 模拟系统）
-- **相关代码**: `src/simulator/Scheme/Scheme.md`、`src/simulator/CONTEXT.md`、`src/engine/CONTEXT.md`
+- **相关代码**: `src/simulator/core/Scheme/Scheme.md`、`src/simulator/CONTEXT.md`、`src/engine/CONTEXT.md`
 - **相关 ADR**: Related to 0020
 
 ## 决策问题
@@ -52,7 +52,7 @@
 
 ## 参考
 
-- `src/simulator/Scheme/Scheme.md`：方案的字段定义
+- `src/simulator/core/Scheme/Scheme.md`：方案的字段定义
 - `src/simulator/CONTEXT.md`：游戏注册表
-- `src/simulator/GameSystem/GameSystem.md`：游戏系统契约、游戏系统的类与游戏注册表
+- `src/simulator/core/GameSystem/GameSystem.md`：游戏系统契约、游戏系统的类与游戏注册表
 - ADR 0020：多游戏领域以源码目录隔离，当前引擎整体归入 Toram 领域

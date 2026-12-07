@@ -2,27 +2,28 @@
 
 ## 模块职责
 
-ReactorGameSystem 是[GameSystem](./GameSystem.md) 的Reactor实现，具体游戏在它之上只提供反应器网络与统一状态对象。
+ReactorGameSystem 是 [GameSystem](./GameSystem.md) 的 Reactor 实现，具体游戏在它之上只提供反应器网络与统一状态对象。
 
-1. **推进**：按执行环境给定的推进方式驱动反应器网络。
-2. **时刻**：用逻辑时刻表达运行库的进度，报告上一项与下一项逻辑工作的时刻。
-3. **工作边界**：在状态一致可读时通知订阅者。
-4. **时间来源**：让运行库的时间与唤醒都来自执行环境。
+1. **推进**：在 `advance` 内同步处理事件队列，范围由截止时刻限定。
+2. **输入**：把驱动方交付的带时刻输入经[输入反应器](./GameInputReactor.md)排进事件队列。
+3. **时刻**：用逻辑时刻表达运行库的进度。
+4. **工作边界**：一个逻辑时刻的全部微步完成后通知订阅者。
 
 ## 理想结构
 
 ```typescript
-type ReactorTiming = { mode: "FixedStep"; clock: ClockPort } | { mode: "Continuous" };
-
-abstract class ReactorGameSystem extends App implements GameSystem {
-  constructor(timing: ReactorTiming, executionTimeout?: TimeValue);
+abstract class ReactorGameSystem<TState, TCommand> extends App implements GameSystem {
+  constructor();
 
   /** 统一状态对象，由子类提供。 */
   abstract readonly state: GameState;
 
+  /** 输入反应器：子类把它的出口接到自己的反应器。 */
+  protected readonly input: GameInputReactor<TState, TCommand>;
+
   initialize(): void;
+  advance(inputs: readonly TimedCommand[], untilMs?: number): void;
   getLastWorkTime(): GameTime;
-  getNextWorkTime(): GameTime | null;
   onAdvance(listener: (time: GameTime) => void): () => void;
   onEvent(selection: string, listener: (payload: unknown) => void): () => void;
 
@@ -33,28 +34,54 @@ abstract class ReactorGameSystem extends App implements GameSystem {
 }
 ```
 
-子类在构造函数中建立反应器网络。统一状态对象用 [ObservableState](./ObservableState.ts) 构造：每个字段路径对应一个读取函数，读取时直接取反应器自己持有的值，不保存副本。输入经[输入反应器](./GameInputReactor.md)接入网络。
+子类在构造函数中建立反应器网络，并连接输入反应器的两个出口。统一状态对象用 [ObservableState](./ObservableState.ts) 构造：每个字段路径对应一个读取函数，读取时直接取反应器自己持有的值。
+
+```typescript
+class ToramGameSystem extends ReactorGameSystem<ToramInputState, ToramInputCommand> {
+  constructor(environment: GameSystemEnvironment) {
+    super();
+    this.world = new World(this, environment.initialState, observables);
+    this._connect(this.input.stateOut, this.world.inputState);
+    this._connect(this.input.commandOut, this.world.inputCommand);
+  }
+}
+```
 
 ## 关键设计决策
 
-### 1. 推进方式在构造时确定
+### 1. 事件队列只在 `advance` 内被处理
 
-`FixedStep`：物理时间源与唤醒源都换到宿主时钟上，`Alarm` 由 [HostClockAlarm](./HostClockAlarm.ts) 转交时钟安排与取消，立即唤醒也经时钟投递。系统只被时钟的唤醒驱动，时钟暂停即停住，单步由拨钟完成。
+**设计理念**：推进的时机属于驱动方。
 
-`Continuous`：不接时钟，以运行库的快速模式运行，不等待时间。系统在一次任务内连续完成多项逻辑工作，时间预算用完后让出事件循环再继续，直到没有工作或被释放。物理时间源固定为零点，逻辑时刻因此与 `FixedStep` 下一样从 0 起算。
+运行库的闹钟与立即唤醒都不安排唤醒任务，只把事件写入tag队列。`advance` 先把输入排进事件队列，再循环处理队首事件，直到队首晚于截止时刻或队列为空。队列为空时系统停在当前 tag，等待之后的输入。
 
-### 2. 系统不提供启停与推进入口
+### 2. 截止时刻是运行库的时间门
 
-`initialize` 完成装配并开始接受调度，`dispose` 释放资源并停止后续推进。暂停、恢复、倍速、单步都由宿主时钟承担；连续推进只能通过释放结束。
+**设计理念**：用运行库已有的扩展点限定处理范围。
 
-### 3. 一个逻辑时刻在一次任务内完成
+运行库以快速模式运行，是否处理下一个事件由 `_canProceed` 决定：事件的时刻不晚于截止时刻即可处理。`initialize` 期间没有截止时刻，只执行起始 tag 的启动反应。
 
-逻辑时刻取 tag 的时刻，同刻序号取 tag 的微步。每次唤醒之后，系统同步执行当前时刻剩余的全部微步，只处理与当前时刻相同的工作。外部读取因此只会看到时刻之间的状态；工作边界通知在每个时刻发出一次。之后的时刻仍按时间门等待，逻辑时间不会超前于时钟。
+### 3. 物理时间取截止时刻
 
-### 4. 时间源属于系统自己
+**设计理念**：宿主是游戏系统所在世界的权威，物理时间由它给出。
 
-每个系统持有自己的物理时间源：`FixedStep` 下是构造时传入的宿主时钟，`Continuous` 下是零点。同一宿主内的系统时间一致，由宿主把同一个时钟交给它构造的每个系统来保证；不同宿主的系统、两种推进方式的系统可以在同一线程并存，互不影响。
+反应读到的物理时间与物理动作的 tag 都取这次推进的截止时刻；输入序列已完整时取当前逻辑时刻。一次推进期间物理时间固定，同一次运行的多个游戏系统读到相同的值。
 
-### 5. 起始时刻没有工作边界通知
+### 4. 逻辑时刻从 0 起算
 
-运行库在启动时执行起始时刻的反应，起始时刻不产生通知。`initialize` 返回时系统停在起始时刻，之后的工作尚未开始，两种推进方式相同：`FixedStep` 下等待时钟，`Continuous` 下从下一次任务开始连续推进。需要初始状态的订阅者在 `initialize` 之后读取一次。
+逻辑时刻取 tag 的时刻，同刻序号取 tag 的微步。起始 tag 是时刻 0 的第 0 个微步，由启动反应占用；起始时刻的输入从下一个微步开始。
+
+### 5. 工作边界按逻辑时刻发出
+
+下一个事件属于之后的逻辑时刻，或这次推进结束时，当前时刻的工作已经完成，此时通知订阅者一次。订阅者因此只看到时刻之间的状态。起始时刻的通知在首次推进中发出，那时起始时刻的输入已经处理完。
+
+### 6. 对运行库的改动
+
+`~/lib/Reactor` 是官方 reactor-ts 运行库，在它之上只有以下改动：
+
+- `App._next()` 为受保护方法，供子类同步推进。
+- `App._getPhysicalTime()`：物理时间的唯一读取点，子类覆盖。
+- `App._onEventQueueEmpty()`：事件队列为空时的行为，子类覆盖。
+- `Component` 用类型标记字段识别子类，文件之间可以按文件直接导入。
+- 默认物理时间取自 `performance`，浏览器与 Node 通用。
+- 启动时的依赖图与定时器调度信息走调试日志。

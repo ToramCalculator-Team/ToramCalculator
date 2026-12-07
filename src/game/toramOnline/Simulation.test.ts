@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { gameRegistry } from "~/game/gameRegistry";
-import type { BatchSimulationTask } from "~/simulator/BatchSimulation/BatchSimulation";
-import { serveBatchWorker } from "~/simulator/BatchSimulation/BatchWorker";
-import type { GameRenderer } from "~/simulator/InteractiveSimulation/GameRenderer/GameRenderer";
-import { readStateSample, type StateSample } from "~/simulator/Observer/StateCollector";
-import type { Scheme } from "~/simulator/Scheme/Scheme";
+import type { GameRenderer } from "~/simulator/core/GameRenderer/GameRenderer";
+import { readStateSample, type StateSample } from "~/simulator/core/Observer/StateCollector";
+import type { Scheme } from "~/simulator/core/Scheme/Scheme";
+import type { BatchSimulationTask } from "~/simulator/SimulationService/BatchSimulation/BatchSimulation";
+import { serveBatchWorker } from "~/simulator/SimulationService/BatchSimulation/BatchWorker";
 import { SimulationService } from "~/simulator/SimulationService/SimulationService";
 import type { ToramInput } from "./Input/ToramInput";
 

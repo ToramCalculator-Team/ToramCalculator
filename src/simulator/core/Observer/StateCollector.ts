@@ -1,8 +1,8 @@
-import type { ClockPort, GameSystem, GameTime } from "../GameSystem/GameSystem";
+import type { GameSystem, GameTime } from "../GameSystem/GameSystem";
 import type { GameObserver, StateObserverDeclaration } from "./Observer";
 
 /** 状态采集器读取的游戏系统能力。 */
-export type StateSource = Pick<GameSystem, "state" | "getLastWorkTime" | "getNextWorkTime">;
+export type StateSource = Pick<GameSystem, "state" | "getLastWorkTime">;
 
 /** 一份样本。 */
 export interface StateSample {
@@ -53,13 +53,13 @@ export class StateCollector implements GameObserver {
 
 	/**
 	 * @param sources 被观察的游戏系统，每个方案一个，顺序与方案列表一致
-	 * @param clock 驱动这些游戏系统的宿主时钟
+	 * @param advancedToMs 读取这些游戏系统已推进到的逻辑时刻，单位毫秒
 	 * @param declaration 字段选择与采样周期
 	 * @throws 选择了状态对象中不存在的字段时抛出错误
 	 */
 	constructor(
 		private readonly sources: readonly StateSource[],
-		private readonly clock: Pick<ClockPort, "nowMs">,
+		private readonly advancedToMs: () => number,
 		private readonly declaration: StateObserverDeclaration,
 	) {
 		for (const source of sources) {
@@ -103,16 +103,13 @@ export class StateCollector implements GameObserver {
 	}
 
 	/**
-	 * 一个游戏系统的求值时刻：时钟当前时刻，以下一项工作的时刻为上界。
+	 * 一个游戏系统的求值时刻：已推进到的时刻。
 	 *
-	 * 时钟越过尚未处理的工作时，状态只在下一项工作的时刻之前有效。
-	 * 时钟仍停在上一项工作的时刻时，沿用该项工作的同刻序号。
+	 * 已推进到的时刻仍是上一项工作的时刻时，沿用该项工作的同刻序号。
 	 */
 	private evaluationTime(source: StateSource): GameTime {
 		const lastWork = source.getLastWorkTime();
-		const nextWork = source.getNextWorkTime();
-		const nowMs = this.clock.nowMs();
-		const timeMs = nextWork === null ? nowMs : Math.min(nowMs, nextWork.timeMs);
+		const timeMs = this.advancedToMs();
 		return timeMs > lastWork.timeMs ? { timeMs, cursor: 0 } : lastWork;
 	}
 }

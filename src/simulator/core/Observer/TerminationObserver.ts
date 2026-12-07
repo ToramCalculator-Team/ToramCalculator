@@ -22,7 +22,7 @@ export interface TerminationConditions {
 
 /** 终止判断结果。 */
 export interface TerminationResult {
-	/** 终止原因：条件成立、到达时间上限或游戏系统没有后续工作。 */
+	/** 终止原因：条件成立、到达时间上限，或输入序列处理完后游戏系统没有后续工作。 */
 	readonly reason: "condition" | "maxTime" | "workExhausted";
 	/** 成立的条件；原因是 `condition` 时给出。 */
 	readonly condition?: TerminationCondition;
@@ -88,8 +88,8 @@ export class TerminationObserver {
 		this.cancels.push(gameSystem.onAdvance(() => this.check()));
 	}
 
-	/** 按当前状态判断一次；任务在 `initialize` 之后调用一次，此后的判断由工作边界通知驱动。 */
-	check(): void {
+	/** 按当前状态判断一次；由工作边界通知驱动。 */
+	private check(): void {
 		if (this.terminated) {
 			return;
 		}
@@ -100,8 +100,6 @@ export class TerminationObserver {
 			result = { reason: "condition", condition, timeMs };
 		} else if (timeMs >= this.conditions.maxTimeMs) {
 			result = { reason: "maxTime", timeMs };
-		} else if (this.gameSystem.getNextWorkTime() === null) {
-			result = { reason: "workExhausted", timeMs };
 		} else {
 			return;
 		}

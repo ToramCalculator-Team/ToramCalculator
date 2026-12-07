@@ -1,8 +1,7 @@
 import type { EventBus } from "~/runtime/Event/EventBus";
-import { GameInputReactor } from "~/simulator/GameSystem/GameInputReactor";
-import type { GameState, GameSystemEnvironment } from "~/simulator/GameSystem/GameSystem";
-import { ObservableState } from "~/simulator/GameSystem/ObservableState";
-import { ReactorGameSystem } from "~/simulator/GameSystem/ReactorGameSystem";
+import type { GameState, GameSystemEnvironment } from "~/simulator/core/GameSystem/GameSystem";
+import { ObservableState } from "~/simulator/core/GameSystem/ObservableState";
+import { ReactorGameSystem } from "~/simulator/core/GameSystem/ReactorGameSystem";
 import type { ToramInputCommand, ToramInputState } from "./Input/ToramInput";
 import { World } from "./World/WorldReactor";
 
@@ -11,24 +10,23 @@ import { World } from "./World/WorldReactor";
  *
  * 装配输入反应器与世界网络，并把世界内登记的可观察字段作为统一状态对象暴露。
  */
-export class ToramGameSystem extends ReactorGameSystem {
+export class ToramGameSystem extends ReactorGameSystem<ToramInputState, ToramInputCommand> {
 	public readonly state: GameState;
 
 	private readonly world: World;
 
 	/**
-	 * @param environment 推进方式、输入模块与场景初始化数据
+	 * @param environment 场景初始化数据
 	 */
 	constructor(environment: GameSystemEnvironment) {
-		super(environment);
+		super();
 		const observables = new ObservableState();
 		this.state = observables.view;
 
-		const input = new GameInputReactor<ToramInputState, ToramInputCommand>(this, environment.input);
 		this.world = new World(this, environment.initialState, observables);
 
-		this._connect(input.stateOut, this.world.inputState);
-		this._connect(input.commandOut, this.world.inputCommand);
+		this._connect(this.input.stateOut, this.world.inputState);
+		this._connect(this.input.commandOut, this.world.inputCommand);
 	}
 
 	/**

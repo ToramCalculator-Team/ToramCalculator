@@ -1,115 +1,79 @@
 import { App } from "~/lib/Reactor/core/reactor";
-import { type Clock, type Tag, TimeValue } from "~/lib/Reactor/core/time";
+import { type Tag, TimeValue } from "~/lib/Reactor/core/time";
 import type { EventBus } from "~/runtime/Event/EventBus";
-import type { ClockPort, GameState, GameSystem, GameTime } from "./GameSystem";
-import { HostClockAlarm } from "./HostClockAlarm";
-
-/** 推进方式与对应的时间来源。 */
-export type ReactorTiming = { mode: "FixedStep"; clock: ClockPort } | { mode: "Continuous" };
-
-/** 连续推进时的物理时间源：恒为零点，使逻辑时刻从 0 起算，与宿主时钟下的起点一致。 */
-const continuousTimeSource: Clock = { now: () => TimeValue.zero() };
-
-/** 连续推进时单次任务的时间预算，单位毫秒；用完后让出事件循环。 */
-const CONTINUOUS_SLICE_MS = 12;
-
-/** 安排一个不受定时器最小延迟限制的任务。 */
-function scheduleTask(task: () => void): void {
-	if (typeof MessageChannel === "undefined") {
-		setTimeout(task, 0);
-		return;
-	}
-	const channel = new MessageChannel();
-	channel.port1.onmessage = () => {
-		channel.port1.close();
-		task();
-	};
-	channel.port2.postMessage(0);
-}
+import type { GameInputPayload, TimedCommand } from "../Input/GameInput";
+import { GameInputReactor } from "./GameInputReactor";
+import type { GameState, GameSystem, GameTime } from "./GameSystem";
 
 /**
  * `GameSystem` 的 Reactor 实现。
  *
- * 继承 `App`，子类在构造函数中建立反应器网络。推进方式在构造时确定：
- * `FixedStep` 下系统只被宿主时钟的唤醒驱动，时钟暂停即停住；
- * `Continuous` 下系统不等待时间，自行连续推进直到没有工作或被释放。
+ * 继承 `App`，子类在构造函数中建立反应器网络，并把输入反应器的两个出口接到自己的反应器。
+ * 运行库不自行安排唤醒：事件队列只在 `advance` 内被处理，处理范围由截止时刻限定。
+ *
+ * 设计见 [ReactorGameSystem.md](./ReactorGameSystem.md)。
  */
-export abstract class ReactorGameSystem extends App implements GameSystem {
+export abstract class ReactorGameSystem<
+		TState extends GameInputPayload = GameInputPayload,
+		TCommand extends GameInputPayload = GameInputPayload,
+	>
+	extends App
+	implements GameSystem
+{
 	/** 统一状态对象。 */
 	public abstract readonly state: GameState;
 
-	/** 宿主时钟；连续推进时没有时钟。 */
-	private readonly clock: ClockPort | undefined;
+	/** 输入反应器：子类把它的出口接到自己的反应器。 */
+	protected readonly input = new GameInputReactor<TState, TCommand>(this);
 
 	/** 逻辑工作完成观察者。 */
 	private readonly advanceListeners = new Set<(time: GameTime) => void>();
 
-	/** 宿主时钟上的立即唤醒句柄。 */
-	private immediateHandle: number | undefined;
+	/** 截止时刻：不晚于它的事件可以处理。初始化期间没有截止时刻，只执行起始 tag。 */
+	private horizon = TimeValue.never();
 
-	/** 连续推进：已安排下一次任务。 */
-	private sliceScheduled = false;
-
-	/** 连续推进：正在一次任务内循环推进，期间的唤醒请求由循环自身承接。 */
-	private sliceRunning = false;
-
-	/** 连续推进：正在启动；期间运行库的推进请求被搁置，使 `initialize` 返回时系统停在起始时刻。 */
-	private starting = false;
+	/** 当前逻辑时刻已有工作完成、尚未发出工作边界通知。 */
+	private boundaryPending = false;
 
 	private disposed = false;
 
-	/**
-	 * @param timing 推进方式；`FixedStep` 时携带宿主时钟
-	 * @param executionTimeout 运行超时；不提供时不自动结束
-	 */
-	constructor(timing: ReactorTiming, executionTimeout?: TimeValue) {
-		// FixedStep 下队列为空时保持运行，等待后续输入；Continuous 下队列为空即运行结束。
-		super(executionTimeout, timing.mode === "FixedStep", timing.mode === "Continuous");
-
-		if (timing.mode === "Continuous") {
-			this._clock = continuousTimeSource;
-			return;
-		}
-
-		const clock = timing.clock;
-		this.clock = clock;
-
-		// 物理时间源：App 的时间门、起始时刻与截止期都读它。
-		this._clock = clock;
-
-		// 唤醒源：App 的等待改由宿主时钟安排与取消，运行库内不再使用真实定时器。
-		(this as unknown as { _alarm: HostClockAlarm })._alarm = new HostClockAlarm(clock, () => this.drainCurrentTime());
+	constructor() {
+		// 快速模式：处理范围由 `_canProceed` 的截止时刻限定，不与物理时间比较。
+		super(undefined, false, true);
 	}
 
 	public initialize(): void {
-		this.starting = this.clock === undefined;
 		this._start();
-		this.starting = false;
-		this.drainCurrentTime();
-		if (this.clock === undefined) {
-			this.requestSlice();
-		}
+		this.boundaryPending = true;
 	}
 
-	/**
-	 * 处理下一项工作。
-	 *
-	 * 快速模式下运行库在启动后会立即处理下一个时刻；启动期间搁置这次请求，由 `initialize` 在返回后安排。
-	 */
-	protected override _next(): void {
-		if (this.starting) {
+	public advance(inputs: readonly TimedCommand[], untilMs?: number): void {
+		if (this.disposed) {
 			return;
 		}
-		super._next();
+		const horizon = untilMs === undefined ? TimeValue.forever() : TimeValue.msec(untilMs);
+		if (horizon.isEarlierThan(this.horizon)) {
+			throw new Error(`截止时刻需要逐次递增: ${untilMs}`);
+		}
+		const last = inputs.at(-1);
+		if (last !== undefined && untilMs !== undefined && last.timeMs > untilMs) {
+			throw new Error(`输入指令的时刻晚于截止时刻: ${last.timeMs} > ${untilMs}`);
+		}
+		this.input.schedule(inputs);
+		this.horizon = horizon;
+		for (;;) {
+			const before = this.util.getCurrentTag();
+			this._next();
+			if (this.disposed || this.util.getCurrentTag().isSimultaneousWith(before)) {
+				break;
+			}
+		}
+		// 截止时刻之前的工作已全部完成，当前逻辑时刻不会再有输入
+		this.notifyBoundary();
 	}
 
 	public getLastWorkTime(): GameTime {
-		return this.toGameTime(this._getCurrentTag());
-	}
-
-	public getNextWorkTime(): GameTime | null {
-		const tag = this._peekNextTag();
-		return tag === undefined ? null : this.toGameTime(tag);
+		return this.toGameTime(this.util.getCurrentTag());
 	}
 
 	public onAdvance(listener: (time: GameTime) => void): () => void {
@@ -144,138 +108,67 @@ export abstract class ReactorGameSystem extends App implements GameSystem {
 			return;
 		}
 		this.disposed = true;
-		this._alarm.unset();
-		this.cancelImmediate();
+		this._cancelNext();
+	}
+
+	/** 逻辑时间从 0 起算。 */
+	public override _start(): void {
+		this._analyzeDependencies();
+		this._loadStartupReactions();
+		this._determineStartAndEndOfExecution(TimeValue.zero());
+		this._startExecuting();
 	}
 
 	/**
-	 * 逻辑工作完成。
+	 * 物理时间由驱动方给出：取这次推进的截止时刻。
 	 *
-	 * `App` 只在当前逻辑时间没有后续微步时调用这里。
+	 * 输入序列已完整或尚未推进时没有截止时刻，取当前逻辑时刻。
 	 */
-	protected override _tagComplete(tag: Tag): void {
-		super._tagComplete(tag);
-		if (this.advanceListeners.size === 0) {
-			return;
-		}
-		const time = this.toGameTime(tag);
-		for (const listener of this.advanceListeners) {
-			listener(time);
-		}
+	protected override _getPhysicalTime(): TimeValue {
+		return this.horizon.isNever() || this.horizon.isForever() ? this.util.getCurrentLogicalTime() : this.horizon;
 	}
 
 	/**
-	 * 取消唤醒。
+	 * 下一个事件是否可以处理：时刻不晚于截止时刻。
 	 *
-	 * `App` 取消等待与运行时收尾都走这里；立即唤醒由本类维护，必须一并取消。
+	 * 下一个事件属于之后的逻辑时刻时，当前时刻的工作已经完成，先发出工作边界通知。
 	 */
-	protected override _cancelWakeups(): void {
-		super._cancelWakeups();
-		this.cancelImmediate();
+	protected override _canProceed(event: { tag: Tag }): boolean {
+		if (this.disposed || event.tag.time.isLaterThan(this.horizon)) {
+			return false;
+		}
+		if (event.tag.time.isLaterThan(this.util.getCurrentLogicalTime())) {
+			this.notifyBoundary();
+		}
+		return !this.disposed;
 	}
 
-	protected override _cancelNext(): void {
-		super._cancelNext();
-		this.cancelImmediate();
+	protected override _iterationComplete(): void {
+		this.boundaryPending = true;
 	}
 
-	/**
-	 * 立即唤醒。
-	 *
-	 * `App` 在不需要等待就能处理下一项工作时调用这里。`FixedStep` 下由宿主时钟安排，
-	 * 因此时钟暂停即可停住系统；`Continuous` 下进入连续推进。
-	 */
-	protected override _requestImmediateInvocationOfNext(): void {
-		if (this._sleepSuspended || this.disposed) {
-			return;
-		}
-		if (this.clock === undefined) {
-			this.requestSlice();
-			return;
-		}
-		if (this.immediateHandle !== undefined) {
-			return;
-		}
-		this.immediateHandle = this.clock.setTimeout(0, () => {
-			this.immediateHandle = undefined;
-			this._next();
-			this.drainCurrentTime();
-		});
-	}
+	/** 事件队列为空时停在当前 tag，等待之后的输入。 */
+	protected override _onEventQueueEmpty(): void {}
+
+	/** 推进只发生在 `advance` 内，运行库不安排唤醒。 */
+	protected override _setAlarmOrYield(): void {}
+
+	protected override _requestImmediateInvocationOfNext(): void {}
 
 	/** 把 tag 映射为逻辑时刻：`timeMs` 是时刻，`cursor` 在同一时刻内定序。 */
 	protected toGameTime(tag: Tag): GameTime {
 		return { timeMs: tag.time.toMilliseconds(), cursor: tag.microstep };
 	}
 
-	/**
-	 * 同步执行当前逻辑时刻剩余的全部微步。
-	 *
-	 * 每次唤醒之后调用，使一个逻辑时刻的全部工作在同一次任务内完成：
-	 * 外部读取因此只会看到时刻之间的状态，不会看到微步之间的中间状态。
-	 * 只处理与当前时刻相同的工作，之后的时刻仍由时钟按时唤醒。
-	 */
-	private drainCurrentTime(): void {
-		while (!this.disposed) {
-			const current = this._getCurrentTag();
-			const next = this._peekNextTag();
-			if (next === undefined || !next.time.isEqualTo(current.time)) {
-				return;
-			}
-			this._next();
-			if (this._getCurrentTag().isSimultaneousWith(current)) {
-				return;
-			}
-		}
-	}
-
-	/** 连续推进：安排下一次任务。循环推进期间的请求由循环自身承接。 */
-	private requestSlice(): void {
-		if (this.sliceRunning || this.sliceScheduled) {
+	/** 当前逻辑时刻有已完成的工作时，通知订阅者一次。 */
+	private notifyBoundary(): void {
+		if (!this.boundaryPending) {
 			return;
 		}
-		this.sliceScheduled = true;
-		scheduleTask(() => {
-			this.sliceScheduled = false;
-			this.runSlice();
-		});
-	}
-
-	/**
-	 * 连续推进：在时间预算内逐项完成逻辑工作，预算用完后让出事件循环再继续。
-	 *
-	 * 每次让出都落在逻辑时刻之间。
-	 */
-	private runSlice(): void {
-		const deadline = performance.now() + CONTINUOUS_SLICE_MS;
-		let progressed = true;
-		this.sliceRunning = true;
-		try {
-			while (!this.disposed && this._peekNextTag() !== undefined) {
-				const before = this._getCurrentTag();
-				this._next();
-				if (this._getCurrentTag().isSimultaneousWith(before)) {
-					progressed = false;
-					break;
-				}
-				const next = this._peekNextTag();
-				const timeSettled = next === undefined || !next.time.isEqualTo(this._getCurrentTag().time);
-				if (timeSettled && performance.now() >= deadline) {
-					break;
-				}
-			}
-		} finally {
-			this.sliceRunning = false;
-		}
-		if (progressed && !this.disposed && this._peekNextTag() !== undefined) {
-			this.requestSlice();
-		}
-	}
-
-	private cancelImmediate(): void {
-		if (this.immediateHandle !== undefined) {
-			this.clock?.clearTimeout(this.immediateHandle);
-			this.immediateHandle = undefined;
+		this.boundaryPending = false;
+		const time = this.getLastWorkTime();
+		for (const listener of this.advanceListeners) {
+			listener(time);
 		}
 	}
 }

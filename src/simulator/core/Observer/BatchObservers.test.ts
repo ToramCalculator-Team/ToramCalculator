@@ -17,13 +17,6 @@ class ManualGameSystem implements GameSystem {
 		return this.time;
 	}
 
-	/** 是否还有后续工作。 */
-	hasWork = true;
-
-	getNextWorkTime(): GameTime | null {
-		return this.hasWork ? { timeMs: this.time.timeMs + 10, cursor: 0 } : null;
-	}
-
 	onAdvance(listener: (time: GameTime) => void): () => void {
 		this.listeners.add(listener);
 		return () => {
@@ -37,7 +30,10 @@ class ManualGameSystem implements GameSystem {
 
 	dispose(): void {}
 
-	advance(timeMs: number, change: (state: GameState) => void = () => undefined): void {
+	advance(): void {}
+
+	/** 完成一个逻辑时刻的工作：改状态并发出工作边界通知。 */
+	work(timeMs: number, change: (state: GameState) => void = () => undefined): void {
 		change(this.state);
 		this.time = { timeMs, cursor: 0 };
 		for (const listener of [...this.listeners]) {
@@ -51,15 +47,15 @@ describe("记录器", () => {
 		const system = new ManualGameSystem();
 		const recorder = new Recorder(system, ["hp", "sources"]);
 		recorder.sample();
-		system.advance(10, (state) => {
+		system.work(10, (state) => {
 			state.hp = 70;
 		});
-		system.advance(20);
-		system.advance(30, (state) => {
+		system.work(20);
+		system.work(30, (state) => {
 			(state.sources as Record<string, number>).buff = 5;
 		});
 		const series = recorder.close();
-		system.advance(40, (state) => {
+		system.work(40, (state) => {
 			state.hp = 0;
 		});
 
@@ -92,24 +88,12 @@ describe("终止观察者", () => {
 		const observer = new TerminationObserver(system, { maxTimeMs: 25 });
 		const results: TerminationResult[] = [];
 		observer.onTerminate((result) => results.push(result));
-		system.advance(10);
-		system.advance(20);
+		system.work(10);
+		system.work(20);
 		expect(results).toEqual([]);
-		system.advance(30);
-		system.advance(40);
+		system.work(30);
+		system.work(40);
 		expect(results).toEqual([{ reason: "maxTime", timeMs: 30 }]);
 		observer.dispose();
-	});
-
-	it("没有后续工作时以 workExhausted 终止", () => {
-		const system = new ManualGameSystem();
-		const observer = new TerminationObserver(system, { maxTimeMs: 100 });
-		const results: TerminationResult[] = [];
-		observer.onTerminate((result) => results.push(result));
-		observer.check();
-		expect(results).toEqual([]);
-		system.hasWork = false;
-		system.advance(10);
-		expect(results).toEqual([{ reason: "workExhausted", timeMs: 10 }]);
 	});
 });

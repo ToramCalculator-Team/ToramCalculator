@@ -1,8 +1,8 @@
 import { createId } from "@paralleldrive/cuid2";
-import type { BatchSimulationTask, ExperimentRecord } from "../BatchSimulation/BatchSimulation";
-import { BatchWorkerPool } from "../BatchSimulation/BatchWorker";
-import type { GameRegistry } from "../GameSystem/GameSystem";
-import { InteractiveSimulation, type InteractiveSimulationSpec } from "../InteractiveSimulation/InteractiveSimulation";
+import type { GameRegistry } from "../core/GameSystem/GameSystem";
+import type { BatchSimulationTask, ExperimentRecord } from "./BatchSimulation/BatchSimulation";
+import { BatchWorkerPool } from "./BatchSimulation/BatchWorker";
+import { InteractiveSimulation, type InteractiveSimulationSpec } from "./InteractiveSimulation/InteractiveSimulation";
 
 /** 模拟服务的构造配置。 */
 export interface SimulationServiceConfig {

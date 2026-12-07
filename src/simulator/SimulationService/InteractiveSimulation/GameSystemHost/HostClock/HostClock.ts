@@ -1,6 +1,3 @@
-import type { Clock, TimeValue } from "~/lib/Reactor/core/time";
-import { TimeValue as TimeValueClass } from "~/lib/Reactor/core/time";
-
 /**
  * 时钟需要的全部平台能力。
  *
@@ -120,16 +117,16 @@ interface DeliveryHandle {
 }
 
 /**
- * 宿主时钟：游戏系统唯一的时间来源与唤醒来源。
+ * 宿主时钟：实时驱动的逻辑时间来源与唤醒来源。
  *
  * 时间值是解析式：运行中 `now = 锚点 + (真实经过时间) × 倍率`，暂停时停在锚点。
- * 时钟不按周期 tick，也不依赖游戏系统的任何事件；只有存在等待者时，才挂一个真实
+ * 时钟不按周期 tick；只有存在等待者时，才挂一个真实
  * 定时器把到期唤醒投递出去。没有等待者时时钟仍然"自顾自前进"，只是不需要唤醒任何人。
  *
  * 暂停与恢复只决定时间是否前进，不区分"暂停"与"停止"这类运行状态；运行状态由
  * 生命周期管理持有，停止时由宿主卸载游戏系统。
  */
-export class HostClock implements Clock {
+export class HostClock {
 	/** 当前时间倍率。 */
 	public get timeScale(): number {
 		return this.rate;
@@ -167,10 +164,6 @@ export class HostClock implements Clock {
 		this.anchorVirtualMs = Math.max(0, Math.round(options.startTimeMs ?? 0));
 		this.anchorRealMs = this.realTime.nowMs();
 		this.rate = normalizeRate(options.rate ?? 1);
-	}
-
-	now(): TimeValue {
-		return TimeValueClass.msecs(this.nowMs());
 	}
 
 	nowMs(): number {

@@ -1,12 +1,11 @@
-import type { GameRegistry } from "../GameSystem/GameSystem";
-import { InputReplayer } from "../GameSystem/InputReplayer";
-import { type FieldSeries, Recorder } from "../Observer/Recorder";
+import type { GameRegistry } from "../../core/GameSystem/GameSystem";
+import { type FieldSeries, Recorder } from "../../core/Observer/Recorder";
 import {
 	type TerminationConditions,
 	TerminationObserver,
 	type TerminationResult,
-} from "../Observer/TerminationObserver";
-import type { Scheme } from "../Scheme/Scheme";
+} from "../../core/Observer/TerminationObserver";
+import type { Scheme } from "../../core/Scheme/Scheme";
 
 /** 一次批量运行。 */
 export interface BatchSimulationTask {
@@ -27,14 +26,14 @@ export interface ExperimentRecord {
 }
 
 /**
- * 运行一次批量实验：连续推进一个方案到终止条件，返回运行记录。
+ * 运行一次批量实验：把方案的输入指令队列交给游戏系统，处理到终止条件成立或没有后续工作，返回运行记录。
  *
  * 设计见 [BatchSimulation.md](./BatchSimulation.md)。
  *
  * @param task 方案、终止条件与记录声明
  * @param games 游戏注册表
  * @returns 运行记录
- * @throws 注册表中没有方案的游戏标识时抛出错误
+ * @throws 注册表中没有方案的游戏标识，或输入指令队列不合法时抛出错误
  */
 export async function runBatchSimulation(task: BatchSimulationTask, games: GameRegistry): Promise<ExperimentRecord> {
 	const { scheme } = task;
@@ -43,30 +42,24 @@ export async function runBatchSimulation(task: BatchSimulationTask, games: GameR
 		throw new Error(`游戏注册表中没有: ${scheme.gameId}`);
 	}
 
-	const gameSystem = new Game({
-		mode: "Continuous",
-		input: new InputReplayer(scheme.commands),
-		initialState: scheme.initialState,
-	});
-	let termination: TerminationObserver | undefined;
+	const gameSystem = new Game({ initialState: scheme.initialState });
+	let observer: TerminationObserver | undefined;
 	try {
 		// 记录器先订阅：终止时刻的状态先被记录，终止观察者随后上报
 		const recorder = new Recorder(gameSystem, task.recording);
-		const observer = new TerminationObserver(gameSystem, task.termination);
-		termination = observer;
-		const result = await new Promise<TerminationResult>((resolve) => {
-			observer.onTerminate((terminated) => {
-				// 在这次通知内释放，之后不再有新的工作与变化点
-				gameSystem.dispose();
-				resolve(terminated);
-			});
-			gameSystem.initialize();
-			recorder.sample();
-			observer.check();
+		observer = new TerminationObserver(gameSystem, task.termination);
+		let termination: TerminationResult | undefined;
+		observer.onTerminate((terminated) => {
+			termination = terminated;
+			// 在这次通知内释放，之后不再有新的工作与变化点
+			gameSystem.dispose();
 		});
-		return { series: recorder.close(), termination: result };
+		gameSystem.initialize();
+		gameSystem.advance(scheme.commands);
+		termination ??= { reason: "workExhausted", timeMs: gameSystem.getLastWorkTime().timeMs };
+		return { series: recorder.close(), termination };
 	} finally {
-		termination?.dispose();
+		observer?.dispose();
 		gameSystem.dispose();
 	}
 }

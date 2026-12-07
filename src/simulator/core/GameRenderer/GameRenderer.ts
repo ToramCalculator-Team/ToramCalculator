@@ -1,4 +1,4 @@
-import type { ObserverDeclaration } from "../../Observer/Observer";
+import type { ObserverDeclaration } from "../Observer/Observer";
 
 /** 游戏数据呈现端。 */
 export interface GameRenderer {

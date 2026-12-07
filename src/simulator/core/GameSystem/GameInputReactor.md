@@ -2,11 +2,12 @@
 
 ## 模块职责
 
-输入反应器把[输入模块](./GameInputModule.md)的输入批次发布到反应器网络，供 `ReactorGameSystem` 的子类装配。
+输入反应器把带时刻的输入发布到反应器网络，由 [ReactorGameSystem](./ReactorGameSystem.md) 持有。
 
-1. 在每一批的时刻读取这一批，并把下一批调度到它的时刻。
-2. 状态在该时刻的第 0 个微步写到状态出口，命令依次占后续微步写到命令出口。
-3. 按类型参数给出两个出口的负载类型。
+1. 把一段输入按时刻分批，每一批排到它的逻辑时刻。
+2. 一批的状态在这一批到达的微步写到状态出口，命令依次占后续微步写到命令出口。
+3. 校验输入：时刻是按顺序排列的非负整数毫秒，输入类型是状态或命令。
+4. 按类型参数给出两个出口的负载类型。
 
 ## 理想结构
 
@@ -21,38 +22,32 @@ class GameInputReactor<
   /** 命令出口：每个微步一条。 */
   readonly commandOut: OutPort<TCommand>;
 
+  constructor(container: Reactor);
+
   /**
-   * @param container 所属反应器
-   * @param input 执行环境给出的输入模块
+   * 把一段输入排到各自的逻辑时刻。在两次推进之间调用。
+   *
+   * @param inputs 按时刻排列的输入指令
+   * @throws 指令的时刻不是按顺序排列的非负整数毫秒、早于当前逻辑时刻，或输入类型未知时抛出错误
    */
-  constructor(container: Reactor, input: GameInputModule);
+  schedule(inputs: readonly TimedCommand[]): void;
 }
-```
-
-用法：游戏系统在构造函数中创建输入反应器，把两个出口连接到自己的反应器。
-
-```typescript
-const input = new GameInputReactor<ToramInputState, ToramInputCommand>(this, environment.input);
-this._connect(input.stateOut, this.world.inputState);
-this._connect(input.commandOut, this.world.inputCommand);
 ```
 
 ## 关键设计决策
 
-### 1. 输入的 tag 在网络内产生
+### 1. 分批是 Reactor 的需要
 
-**设计理念**：产生 tag 的适配器在网络内，时间基准才唯一。
+**设计理念**：一个端口在一个 tag 上只有一个值。
 
-输入反应器用自己的动作把每一批调度到它的时刻，在该时刻读取这一批，再把下一批调度到它的时刻。输入落在哪个 tag 由网络自己的调度决定。
+同一时刻的输入归为一批：状态取最后一项，命令保持顺序。一批作为一个动作事件进入事件队列，与游戏内部的事件一起按 tag 排序。
 
 ### 2. 发布规则只有一处实现
 
 **设计理念**：一致性由构造保证。
 
-一批输入的状态在该时刻的第 0 个微步写到状态出口，命令依次占后续微步写到命令出口。实时输入与回放经同一个输入反应器进入网络，同一份输入因此落在同一时刻与微步，输入录制回放后轨迹相同。
+状态先发布，命令逐条各占一个微步。实时输入、回放与批量都经同一个输入反应器进入网络，同一份带时刻的输入因此落在同一时刻与微步。
 
-### 3. 只在有输入批次的时刻产生工作
+### 3. 输入的 tag 由逻辑时刻决定
 
-**设计理念**：工作时刻由输入模块给出。
-
-回放器的最后一批读完后，输入反应器不再安排工作，连续推进因此能够结束。周期采集器每个采样时刻都有一批，游戏系统按采样周期被唤醒。
+一批的 tag 是它的时刻的第 0 个微步；时刻等于当前逻辑时刻时取下一个微步，起始时刻的输入属于这种情况。

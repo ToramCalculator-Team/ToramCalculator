@@ -1,80 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Action } from "~/lib/Reactor/core/action";
 import { Timer } from "~/lib/Reactor/core/reactor";
 import { Origin, TimeValue } from "~/lib/Reactor/core/time";
-import { HostClock, type RealTimeSource } from "~/simulator/InteractiveSimulation/GameSystemHost/HostClock/HostClock";
 import type { GameState } from "./GameSystem";
-import { ReactorGameSystem, type ReactorTiming } from "./ReactorGameSystem";
-
-/** 手动真实时间源：时间只在 `advance` 时前进，定时器与立即任务都由测试排空。 */
-class ManualRealTime implements RealTimeSource {
-	private now = 0;
-
-	private nextId = 1;
-
-	private readonly timers = new Map<number, { dueMs: number; callback: () => void }>();
-
-	private readonly immediates = new Map<number, () => void>();
-
-	nowMs(): number {
-		return this.now;
-	}
-
-	setTimeout(delayMs: number, callback: () => void): unknown {
-		const id = this.nextId++;
-		this.timers.set(id, { dueMs: this.now + delayMs, callback });
-		return id;
-	}
-
-	clearTimeout(handle: unknown): void {
-		this.timers.delete(handle as number);
-	}
-
-	scheduleImmediate(callback: () => void): unknown {
-		const id = this.nextId++;
-		this.immediates.set(id, callback);
-		return id;
-	}
-
-	cancelImmediate(handle: unknown): void {
-		this.immediates.delete(handle as number);
-	}
-
-	/** 把真实时间推进到指定时刻，并排空到期的定时器与全部立即任务。 */
-	advanceTo(timeMs: number): void {
-		this.now = timeMs;
-		this.flush();
-	}
-
-	/** 只触发一个到期的定时器，不排空立即任务：用于观察单次任务结束时的状态。 */
-	fireOneTimerAt(timeMs: number): void {
-		this.now = timeMs;
-		const due = [...this.timers.entries()].find(([, timer]) => timer.dueMs <= this.now);
-		if (due === undefined) {
-			throw new Error("没有到期的定时器。");
-		}
-		this.timers.delete(due[0]);
-		due[1].callback();
-	}
-
-	private flush(): void {
-		for (let guard = 0; guard < 1000; guard++) {
-			const immediate = this.immediates.entries().next().value;
-			if (immediate !== undefined) {
-				this.immediates.delete(immediate[0]);
-				immediate[1]();
-				continue;
-			}
-			const due = [...this.timers.entries()].find(([, timer]) => timer.dueMs <= this.now);
-			if (due === undefined) {
-				return;
-			}
-			this.timers.delete(due[0]);
-			due[1].callback();
-		}
-		throw new Error("立即任务与定时器没有收敛。");
-	}
-}
+import { ReactorGameSystem } from "./ReactorGameSystem";
 
 /** 每 10ms 完成一项逻辑工作。 */
 class PeriodicSystem extends ReactorGameSystem {
@@ -82,18 +11,18 @@ class PeriodicSystem extends ReactorGameSystem {
 
 	private readonly tick = new Timer(this, TimeValue.msec(10), TimeValue.msec(10));
 
-	constructor(timing: ReactorTiming) {
-		super(timing);
+	constructor() {
+		super();
 		this.addReaction([this.tick], [], function (this) {});
 	}
 }
 
-/** 100ms 时触发并追加一个微步，500ms 时再触发一次。 */
+/** 100ms 时触发，追加一个微步并调度一个物理动作；500ms 时再触发一次。 */
 class MicrostepSystem extends ReactorGameSystem {
 	readonly state: GameState = {};
 
-	/** 每次反应执行时的逻辑时刻与时钟时刻。 */
-	readonly log: { name: string; logicalMs: number; clockMs: number }[] = [];
+	/** 每次反应执行时的名称、逻辑时刻与读到的物理时刻。 */
+	readonly log: { name: string; logicalMs: number; physicalMs: number }[] = [];
 
 	private readonly first = new Timer(this, TimeValue.msec(100), 0);
 
@@ -101,134 +30,114 @@ class MicrostepSystem extends ReactorGameSystem {
 
 	private readonly follow = new Action<null>(this, Origin.logical);
 
-	constructor(private readonly hostClock: HostClock) {
-		super({ mode: "FixedStep", clock: hostClock });
-		const record = (name: string): void => {
-			this.log.push({ name, logicalMs: this.getLastWorkTime().timeMs, clockMs: this.hostClock.nowMs() });
+	private readonly external = new Action<null>(this, Origin.physical);
+
+	constructor() {
+		super();
+		const log = this.log;
+		const record = (name: string, logical: TimeValue, physical: TimeValue): void => {
+			log.push({ name, logicalMs: logical.toMilliseconds(), physicalMs: physical.toMilliseconds() });
 		};
-		this.addReaction([this.first], [this.schedulable(this.follow)], function (this, follow) {
-			record("first");
-			follow.schedule(0, null);
-		});
+		this.addReaction(
+			[this.first],
+			[this.schedulable(this.follow), this.schedulable(this.external)],
+			function (this, follow, external) {
+				record("first", this.util.getCurrentLogicalTime(), this.util.getCurrentPhysicalTime());
+				follow.schedule(0, null);
+				external.schedule(0, null);
+			},
+		);
 		this.addReaction([this.follow], [], function (this) {
-			record("follow");
+			record("follow", this.util.getCurrentLogicalTime(), this.util.getCurrentPhysicalTime());
+		});
+		this.addReaction([this.external], [], function (this) {
+			record("external", this.util.getCurrentLogicalTime(), this.util.getCurrentPhysicalTime());
 		});
 		this.addReaction([this.second], [], function (this) {
-			record("second");
+			record("second", this.util.getCurrentLogicalTime(), this.util.getCurrentPhysicalTime());
 		});
 	}
 }
 
 describe("ReactorGameSystem", () => {
-	let system: ReactorGameSystem | undefined;
-	const extras: ReactorGameSystem[] = [];
-
-	afterEach(() => {
-		system?.dispose();
-		system = undefined;
-		for (const extra of extras.splice(0)) {
-			extra.dispose();
-		}
-	});
-
-	it("同一时刻的微步排空后，不提前执行尚未到时刻的工作", () => {
-		const realTime = new ManualRealTime();
-		const clock = new HostClock({ realTime });
-		const microsteps = new MicrostepSystem(clock);
-		system = microsteps;
+	it("只处理到截止时刻为止的工作，同一时刻的微步在一次推进内完成", () => {
+		const system = new MicrostepSystem();
 		const advances: number[] = [];
 		system.onAdvance((time) => advances.push(time.timeMs));
 		system.initialize();
-		clock.resume();
+		expect(advances).toEqual([]);
 
-		realTime.advanceTo(100);
+		system.advance([], 99);
+		expect(system.log).toEqual([]);
+		expect(advances).toEqual([0]);
 
-		expect(microsteps.log.map((entry) => entry.name)).toEqual(["first", "follow"]);
-		expect(system.getLastWorkTime().timeMs).toBe(100);
-		expect(advances.at(-1)).toBe(100);
+		system.advance([], 100);
+		expect(system.log.map((entry) => entry.name)).toEqual(["first", "follow", "external"]);
+		expect(system.getLastWorkTime()).toEqual({ timeMs: 100, cursor: 1 });
+		expect(advances).toEqual([0, 100]);
 
-		realTime.advanceTo(500);
-
-		expect(microsteps.log.map((entry) => entry.name)).toEqual(["first", "follow", "second"]);
-		expect(microsteps.log.at(-1)).toMatchObject({ logicalMs: 500, clockMs: 500 });
+		system.advance([], 499);
+		expect(advances).toEqual([0, 100]);
+		system.advance([], 500);
+		expect(system.log.map((entry) => entry.name)).toEqual(["first", "follow", "external", "second"]);
+		expect(advances).toEqual([0, 100, 500]);
+		system.dispose();
 	});
 
-	it("同一时刻的全部微步在一次任务内完成", () => {
-		const realTime = new ManualRealTime();
-		const clock = new HostClock({ realTime });
-		const microsteps = new MicrostepSystem(clock);
-		system = microsteps;
+	it("物理时间取这次推进的截止时刻，物理动作落在该时刻", () => {
+		const system = new MicrostepSystem();
+		system.initialize();
+		system.advance([], 160);
+
+		expect(system.log).toEqual([
+			{ name: "first", logicalMs: 100, physicalMs: 160 },
+			{ name: "follow", logicalMs: 100, physicalMs: 160 },
+			{ name: "external", logicalMs: 160, physicalMs: 160 },
+		]);
+		system.dispose();
+	});
+
+	it("一次推进跨过多个逻辑时刻时，每个时刻通知一次", () => {
+		const system = new PeriodicSystem();
 		const advances: number[] = [];
 		system.onAdvance((time) => advances.push(time.timeMs));
 		system.initialize();
-		clock.resume();
+		system.advance([], 35);
 
-		realTime.fireOneTimerAt(100);
-
-		expect(microsteps.log.map((entry) => entry.name)).toEqual(["first", "follow"]);
-		expect(advances.filter((timeMs) => timeMs === 100)).toHaveLength(1);
+		expect(advances).toEqual([0, 10, 20, 30]);
+		expect(system.getLastWorkTime().timeMs).toBe(30);
+		system.dispose();
 	});
 
-	it("同一线程内的系统各按自己的时钟推进，连续推进的系统可以并存", async () => {
-		const realTime = new ManualRealTime();
-		const shared = new HostClock({ realTime });
-		const other = new HostClock({ realTime, rate: 2 });
-		const first = new PeriodicSystem({ mode: "FixedStep", clock: shared });
-		const second = new PeriodicSystem({ mode: "FixedStep", clock: shared });
-		const doubled = new PeriodicSystem({ mode: "FixedStep", clock: other });
-		const continuous = new PeriodicSystem({ mode: "Continuous" });
-		extras.push(first, second, doubled, continuous);
-		const reached = new Promise<void>((resolve) => {
-			continuous.onAdvance((time) => {
-				if (time.timeMs >= 1000) {
-					continuous.dispose();
-					resolve();
-				}
-			});
-		});
-		for (const each of [first, second, doubled, continuous]) {
-			each.initialize();
-		}
-		shared.resume();
-		other.resume();
-
-		realTime.advanceTo(30);
-		await reached;
-
-		expect(first.getLastWorkTime().timeMs).toBe(30);
-		expect(second.getLastWorkTime().timeMs).toBe(30);
-		expect(doubled.getLastWorkTime().timeMs).toBe(60);
-		expect(continuous.getLastWorkTime().timeMs).toBe(1000);
-
-		other.pause();
-		realTime.advanceTo(60);
-
-		expect(first.getLastWorkTime().timeMs).toBe(60);
-		expect(doubled.getLastWorkTime().timeMs).toBe(60);
-	});
-
-	it("连续推进不等待时间，逻辑时刻从 0 起算，释放后停止", async () => {
-		const continuous = new PeriodicSystem({ mode: "Continuous" });
-		system = continuous;
+	it("省略截止时刻时同步处理到释放为止，逻辑时刻从 0 起算", () => {
+		const system = new PeriodicSystem();
 		const times: number[] = [];
-		const finished = new Promise<void>((resolve) => {
-			continuous.onAdvance((time) => {
-				times.push(time.timeMs);
-				if (time.timeMs >= 60_000) {
-					continuous.dispose();
-					resolve();
-				}
-			});
+		system.onAdvance((time) => {
+			times.push(time.timeMs);
+			if (time.timeMs >= 60_000) {
+				system.dispose();
+			}
 		});
-		const startedAt = performance.now();
-		continuous.initialize();
-		await finished;
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		system.initialize();
+		system.advance([]);
 
-		expect(times[0]).toBe(10);
-		expect(times[1]).toBe(20);
+		expect(times.slice(0, 3)).toEqual([0, 10, 20]);
 		expect(times.at(-1)).toBe(60_000);
-		expect(times).toHaveLength(6000);
-		expect(performance.now() - startedAt).toBeLessThan(5000);
+		expect(times).toHaveLength(6001);
+
+		// 释放后的推进不做任何事
+		system.advance([], 70_000);
+		expect(times).toHaveLength(6001);
+	});
+
+	it("截止时刻倒退或输入晚于截止时刻时抛错", () => {
+		const system = new PeriodicSystem();
+		system.initialize();
+		system.advance([], 20);
+		expect(() => system.advance([], 10)).toThrow("截止时刻需要逐次递增: 10");
+		expect(() => system.advance([{ timeMs: 40, input: { kind: "command" } }], 30)).toThrow(
+			"输入指令的时刻晚于截止时刻: 40 > 30",
+		);
+		system.dispose();
 	});
 });

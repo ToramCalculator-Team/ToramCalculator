@@ -1,4 +1,4 @@
-import type { GameInput } from "../../GameSystem/GameInputModule";
+import type { GameInput } from "./GameInput";
 import { createInputBuffer, type InputBufferCapacity, writeInput } from "./InputBuffer";
 
 /** 输入缓冲的容量。 */

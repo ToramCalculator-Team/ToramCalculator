@@ -1,8 +1,8 @@
-import type { GameRegistry } from "../GameSystem/GameSystem";
-import type { ObserverDeclaration } from "../Observer/Observer";
-import type { TimedCommand } from "../Scheme/Scheme";
-import { GameInputController } from "./GameInputController/GameInputController";
-import type { GameRenderer, GameRendererFactory } from "./GameRenderer/GameRenderer";
+import type { GameRenderer, GameRendererFactory } from "../../core/GameRenderer/GameRenderer";
+import type { GameRegistry } from "../../core/GameSystem/GameSystem";
+import type { TimedCommand } from "../../core/Input/GameInput";
+import { GameInputController } from "../../core/Input/GameInputController";
+import type { ObserverDeclaration } from "../../core/Observer/Observer";
 import { type ExecutionPlacement, GameSystemHost, type GameSystemStartOptions } from "./GameSystemHost/GameSystemHost";
 import { GameSystemLifecycleController } from "./GameSystemLifecycleController/GameSystemLifecycleController";
 

@@ -1,15 +1,16 @@
-import type { GameInputModule } from "~/simulator/GameSystem/GameInputModule";
-import type { GameRegistry, GameSystem } from "~/simulator/GameSystem/GameSystem";
-import { InputReplayer } from "~/simulator/GameSystem/InputReplayer";
-import { EventCollector } from "~/simulator/Observer/EventCollector";
-import type { GameObserver, ObserverDeclaration } from "~/simulator/Observer/Observer";
-import { StateCollector } from "~/simulator/Observer/StateCollector";
-import type { Scheme, TimedCommand } from "~/simulator/Scheme/Scheme";
+import type { GameRegistry, GameSystem } from "~/simulator/core/GameSystem/GameSystem";
+import type { TimedCommand } from "~/simulator/core/Input/GameInput";
+import type { GameInputModule } from "~/simulator/core/Input/GameInputModule";
+import { InputBufferSampler } from "~/simulator/core/Input/InputBufferSampler";
+import { InputReplayer } from "~/simulator/core/Input/InputReplayer";
+import { EventCollector } from "~/simulator/core/Observer/EventCollector";
+import type { GameObserver, ObserverDeclaration } from "~/simulator/core/Observer/Observer";
+import { StateCollector } from "~/simulator/core/Observer/StateCollector";
+import type { Scheme } from "~/simulator/core/Scheme/Scheme";
 import { HostClock } from "./HostClock/HostClock";
-import { PeriodicInputSampler } from "./PeriodicInputSampler";
 
-/** 周期采集器的采样周期，单位毫秒：输入的可观测分辨率，也是输入延迟的上界。 */
-const INPUT_SAMPLE_PERIOD_MS = 16;
+/** 推进周期，单位毫秒：输入的可观测分辨率，也是输入与游戏内部工作被处理的延迟上界。 */
+const ADVANCE_PERIOD_MS = 16;
 
 /** 宿主的执行位置。 */
 export type ExecutionPlacement = "same-thread" | "second-thread";
@@ -31,7 +32,7 @@ export interface GameSystemHostOptions {
 	input: SharedArrayBuffer;
 }
 
-/** 输入来源：`live` 由周期采集器读取输入缓冲，`replay` 由回放器回放方案的输入指令队列。 */
+/** 输入来源：`live` 由缓冲采集器读取输入缓冲，`replay` 由回放器回放方案的输入指令队列。 */
 export type InputSource = "live" | "replay";
 
 /** 一次运行的启动参数。 */
@@ -43,9 +44,10 @@ export interface GameSystemStartOptions {
 }
 
 /**
- * 游戏系统运行环境。
+ * 游戏系统的实时驱动方。
  *
- * 宿主按方案装载游戏系统，为每次运行提供一份逻辑时钟和一个输入模块，持有输入录制，按消费端声明创建观察者，并把运行命令转给时钟。
+ * 宿主按方案装载游戏系统，持有这次运行的逻辑时钟与输入模块：每个推进周期读取一次输入，
+ * 把它交给全部游戏系统并推进到这一时刻。宿主还持有输入录制，按消费端声明创建观察者，并把运行命令转给时钟。
  * 运行状态由生命周期管理持有；这里只执行命令，不判断状态。执行位置在创建时确定一次。
  */
 export class GameSystemHost {
@@ -63,8 +65,14 @@ export class GameSystemHost {
 	/** 已装载的游戏系统，顺序与启动时的方案列表一致。 */
 	private gameSystems: GameSystem[] = [];
 
-	/** 本次运行的输入录制：输入模块给出的每项输入与它的时刻。 */
-	private recording: readonly TimedCommand[] = [];
+	/** 本次运行的输入模块。 */
+	private input: GameInputModule | undefined;
+
+	/** 本次运行的输入录制：交给游戏系统的每项输入与它的时刻。 */
+	private recording: TimedCommand[] = [];
+
+	/** 游戏系统已推进到的逻辑时刻，单位毫秒。 */
+	private advancedToMs = 0;
 
 	private disposed = false;
 
@@ -91,7 +99,7 @@ export class GameSystemHost {
 	/**
 	 * 按方案列表装载游戏系统并启动逻辑时间。
 	 *
-	 * 全部游戏系统共用一份时钟与一个输入模块。
+	 * 全部游戏系统由同一份时钟驱动，得到相同的输入。
 	 *
 	 * @param options 方案列表与输入来源
 	 * @returns 执行端确认完成的 Promise
@@ -116,26 +124,28 @@ export class GameSystemHost {
 		if (Game === undefined) {
 			throw new Error(`游戏注册表中没有: ${first.gameId}`);
 		}
-		const { input, recording } = this.createInput(options, first);
-		const clock = new HostClock();
+		const input = this.createInput(options, first);
 		const gameSystems: GameSystem[] = [];
 		try {
 			for (const scheme of schemes) {
-				gameSystems.push(new Game({ mode: "FixedStep", clock, input, initialState: scheme.initialState }));
+				gameSystems.push(new Game({ initialState: scheme.initialState }));
 			}
 		} catch (error) {
 			for (const gameSystem of gameSystems) {
 				gameSystem.dispose();
 			}
-			clock.dispose();
 			throw error;
 		}
 		for (const gameSystem of gameSystems) {
 			gameSystem.initialize();
 		}
+		const clock = new HostClock();
 		this.gameSystems = gameSystems;
 		this.clock = clock;
-		this.recording = recording;
+		this.input = input;
+		this.recording = [];
+		this.advancedToMs = 0;
+		this.advance();
 		clock.resume();
 	}
 
@@ -184,10 +194,10 @@ export class GameSystemHost {
 	 */
 	async addObserver(declaration: ObserverDeclaration): Promise<ObserverRegistration> {
 		this.assertActive();
-		const clock = this.requireClock();
+		this.requireClock();
 		const observer =
 			declaration.kind === "state"
-				? new StateCollector(this.gameSystems, clock, declaration)
+				? new StateCollector(this.gameSystems, () => this.advancedToMs, declaration)
 				: new EventCollector(this.gameSystems, declaration);
 		const observerId = this.nextObserverId;
 		this.nextObserverId += 1;
@@ -220,43 +230,50 @@ export class GameSystemHost {
 	}
 
 	/**
-	 * 按输入来源创建这次运行的输入模块，并给出输入录制。
+	 * 一次推进：读取到当前推进时刻为止的输入，交给全部游戏系统并推进到这一时刻，再安排下一次推进。
 	 *
-	 * 一次运行只有一个输入模块，全部游戏系统从它读到相同的输入。
-	 * 实时输入的录制由周期采集器逐项追加；回放的录制就是方案共用的输入指令队列。
+	 * 推进时刻是推进周期的整数倍；时钟落后时跳过中间的时刻，它们的输入并入这一次。
+	 */
+	private advance(): void {
+		const { clock, input } = this;
+		if (clock === undefined || input === undefined) {
+			return;
+		}
+		const nowMs = clock.nowMs();
+		const untilMs = nowMs - (nowMs % ADVANCE_PERIOD_MS);
+		const inputs = input.read(untilMs);
+		this.recording.push(...inputs);
+		for (const gameSystem of this.gameSystems) {
+			gameSystem.advance(inputs, untilMs);
+		}
+		this.advancedToMs = untilMs;
+		clock.setTimeout(untilMs + ADVANCE_PERIOD_MS - nowMs, () => this.advance());
+	}
+
+	/**
+	 * 按输入来源创建这次运行的输入模块。
 	 *
 	 * @param options 方案列表与输入来源
 	 * @param first 方案列表的第一个方案
 	 * @throws 回放的方案没有共用同一份输入指令队列时抛出错误
 	 */
-	private createInput(
-		options: GameSystemStartOptions,
-		first: Scheme,
-	): {
-		input: GameInputModule;
-		recording: readonly TimedCommand[];
-	} {
-		if (options.input === "replay") {
-			const { commands } = first;
-			const text = JSON.stringify(commands);
-			if (options.schemes.some((scheme) => scheme.commands !== commands && JSON.stringify(scheme.commands) !== text)) {
-				throw new Error("回放的方案需要共用同一份输入指令队列。");
-			}
-			return { input: new InputReplayer(commands), recording: commands };
+	private createInput(options: GameSystemStartOptions, first: Scheme): GameInputModule {
+		if (options.input === "live") {
+			return new InputBufferSampler(this.inputBuffer);
 		}
-		const recording: TimedCommand[] = [];
-		const input = new PeriodicInputSampler({
-			buffer: this.inputBuffer,
-			samplePeriodMs: INPUT_SAMPLE_PERIOD_MS,
-			recording,
-		});
-		return { input, recording };
+		const { commands } = first;
+		const text = JSON.stringify(commands);
+		if (options.schemes.some((scheme) => scheme.commands !== commands && JSON.stringify(scheme.commands) !== text)) {
+			throw new Error("回放的方案需要共用同一份输入指令队列。");
+		}
+		return new InputReplayer(commands);
 	}
 
 	/** 停住并释放时钟，关闭观察者，卸载游戏系统。 */
 	private async unload(): Promise<void> {
 		const { clock, gameSystems } = this;
 		this.clock = undefined;
+		this.input = undefined;
 		this.gameSystems = [];
 		this.recording = [];
 		clock?.pause();

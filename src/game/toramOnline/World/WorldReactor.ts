@@ -1,8 +1,8 @@
 import { InPort } from "~/lib/Reactor/core/port";
 import { Reactor } from "~/lib/Reactor/core/reactor";
 import { EventBus } from "~/runtime/Event/EventBus";
-import type { GameState } from "~/simulator/GameSystem/GameSystem";
-import type { ObservableState } from "~/simulator/GameSystem/ObservableState";
+import type { GameState } from "~/simulator/core/GameSystem/GameSystem";
+import type { ObservableState } from "~/simulator/core/GameSystem/ObservableState";
 import type { ToramInputCommand, ToramInputState } from "../Input/ToramInput";
 
 /**

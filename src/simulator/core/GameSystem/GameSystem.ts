@@ -1,5 +1,4 @@
-import type { TimeValue } from "~/lib/Reactor/core/time";
-import type { GameInputModule } from "./GameInputModule";
+import type { TimedCommand } from "../Input/GameInput";
 
 /** 一次逻辑推进的时刻。 */
 export interface GameTime {
@@ -10,74 +9,42 @@ export interface GameTime {
 /** 游戏系统向外发布的状态快照。 */
 export interface GameState extends Record<string, unknown> {}
 
-/**
- * 游戏系统可见的时钟能力。
- *
- * 读当前时刻与安排、取消唤醒；启停由模拟系统掌握，不经过这个类型。
- */
-export interface ClockPort {
-	/** 当前逻辑时刻。 */
-	now(): TimeValue;
-
-	/** 当前逻辑时刻，单位毫秒。 */
-	nowMs(): number;
-
-	/**
-	 * 安排一次唤醒。
-	 *
-	 * 回调由时钟推进时触发，不得在调用内同步执行。
-	 *
-	 * @param delayMs 相对当前时刻的延迟，单位毫秒
-	 * @param callback 到期时调用
-	 * @returns 可取消的句柄
-	 */
-	setTimeout(delayMs: number, callback: () => void): number;
-
-	/**
-	 * 取消已安排的唤醒。
-	 *
-	 * @param handle 唤醒句柄
-	 */
-	clearTimeout(handle: number): void;
+/** 游戏系统构造时获得的执行环境。 */
+export interface GameSystemEnvironment {
+	/** 方案的初始状态。 */
+	initialState?: GameState;
 }
 
-/** 推进方式。 */
-export type TimeAdvanceMode = "FixedStep" | "Continuous";
-
 /**
- * 游戏系统构造时获得的执行环境。
+ * 游戏规则系统：由驱动方推进。
  *
- * 推进方式在构造时确定：交互式模拟由宿主时钟唤醒，批量模拟连续推进，不使用时钟。
- * 输入模块由构造方提供：周期采集器读取实时输入，回放器回放输入指令队列；
- * 同一次运行的全部游戏系统得到同一个输入模块。
+ * 驱动方交付带时刻的输入并给出截止时刻，游戏系统按逻辑时刻的顺序处理到截止时刻为止。
+ * 输入与游戏内部产生的后续工作之间的顺序由游戏系统决定。
+ *
+ * 设计见 [GameSystem.md](./GameSystem.md)。
  */
-export type GameSystemEnvironment =
-	| {
-			/** 每个逻辑时刻由宿主时钟唤醒。 */
-			mode: "FixedStep";
-			/** 宿主时钟：唯一的逻辑时间来源与唤醒来源。 */
-			clock: ClockPort;
-			input: GameInputModule;
-			initialState?: GameState;
-	  }
-	| {
-			/** 每项逻辑工作完成后立即安排下一项。 */
-			mode: "Continuous";
-			input: GameInputModule;
-			initialState?: GameState;
-	  };
-
-/** 在宿主时钟提供的环境中运行的游戏规则系统。 */
 export interface GameSystem {
-	/** 统一状态对象，每步逻辑工作完成后更新。 */
+	/** 统一状态对象，每个逻辑时刻的工作完成后可以一致读取。 */
 	readonly state: GameState;
 
 	/**
-	 * 完成装配并开始接受调度。
+	 * 完成装配并进入起始时刻。
 	 *
-	 * 在观察者挂上之后、开始推进之前调用一次；此后状态只随调度推进。
+	 * 在观察者挂上之后、首次推进之前调用一次。
 	 */
 	initialize(): void;
+
+	/**
+	 * 交付一段输入，并处理到截止时刻为止的全部工作。
+	 *
+	 * 调用返回时，截止时刻及之前的工作已全部完成；释放后调用不做任何事。
+	 *
+	 * @param inputs 按时刻排列的输入指令；时刻晚于上一次调用的截止时刻，且不晚于这次的截止时刻
+	 * @param untilMs 截止逻辑时刻，单位毫秒，逐次递增：到这一时刻为止的输入已全部给出；
+	 *   省略表示输入序列已完整，处理到没有后续工作为止
+	 * @throws 输入的时刻不满足上述要求时抛出错误
+	 */
+	advance(inputs: readonly TimedCommand[], untilMs?: number): void;
 
 	/**
 	 * 获取上一项已完成逻辑工作的时刻。
@@ -87,18 +54,10 @@ export interface GameSystem {
 	getLastWorkTime(): GameTime;
 
 	/**
-	 * 获取下一项逻辑工作的时刻。
+	 * 注册一个逻辑时刻的工作完成后的通知。
 	 *
-	 * 状态采集器用它给出当前状态参数的有效上界。
-	 *
-	 * @returns 下一项工作时刻；没有已排定工作时返回 null
-	 */
-	getNextWorkTime(): GameTime | null;
-
-	/**
-	 * 注册一项逻辑工作完成后的通知。
-	 *
-	 * 通知在这次工作的全部写入完成后调用，此时状态可以一致读取；
+	 * 每个有工作的逻辑时刻通知一次，起始时刻在首次推进中通知。
+	 * 通知在这一时刻的全部写入完成后调用，此时状态可以一致读取；
 	 * 读取不改变状态，也不影响后续推进。
 	 *
 	 * @param listener 工作完成时调用，参数为完成后的逻辑时刻
@@ -116,7 +75,7 @@ export interface GameSystem {
 	 */
 	onEvent(selection: string, listener: (payload: unknown) => void): () => void;
 
-	/** 释放运行时资源；此后系统不再被唤醒，也不再被读取。 */
+	/** 释放运行时资源；此后系统不再推进，也不再被读取。 */
 	dispose(): void;
 }
 

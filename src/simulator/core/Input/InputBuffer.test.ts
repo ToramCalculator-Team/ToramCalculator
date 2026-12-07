@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GameInput } from "../../GameSystem/GameInputModule";
+import type { GameInput } from "./GameInput";
 import { createInputBuffer, createInputBufferReader, writeInput } from "./InputBuffer";
 
 const capacity = { stateBytes: 64, commandLogBytes: 1024 };

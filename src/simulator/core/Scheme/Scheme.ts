@@ -1,13 +1,5 @@
-import type { GameInput } from "../GameSystem/GameInputModule";
 import type { GameState } from "../GameSystem/GameSystem";
-
-/** 一条输入指令。 */
-export interface TimedCommand {
-	/** 指令生效的逻辑时刻，单位毫秒。 */
-	readonly timeMs: number;
-	/** 一项输入：状态或命令。 */
-	readonly input: GameInput;
-}
+import type { TimedCommand } from "../Input/GameInput";
 
 /** 一个方案：一次运行的全部输入。设计见 [Scheme.md](./Scheme.md)。 */
 export interface Scheme {
