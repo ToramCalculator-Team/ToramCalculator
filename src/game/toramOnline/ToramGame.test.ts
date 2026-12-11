@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InputWriter } from "~/simulator/core/Input/InputWriter";
 import { readEvents } from "~/simulator/core/Observer/EventCollector";
 import { readStateSample } from "~/simulator/core/Observer/StateCollector";
 import type { Scheme } from "~/simulator/core/Scheme/Scheme";
 import { GameSystemHost } from "~/simulator/SimulationService/InteractiveSimulation/GameSystemHost/GameSystemHost";
+import { InputWriter } from "~/simulator/SimulationService/InteractiveSimulation/InputWriter/InputWriter";
 import { ToramGameSystem } from "./GameSystem";
 import type { ToramInput } from "./Input/ToramInput";
 
@@ -84,14 +84,16 @@ describe("控制器到状态采集器", () => {
 		});
 
 		const initial = readStateSample(output);
-		expect(initial).toMatchObject({ sequence: 1, rows: [[0, null]] });
+		expect(initial).toMatchObject({ sequence: 1, rows: [{ "world.commandCount": 0, "world.inputState": null }] });
 
 		controller.receive({ kind: "state", target: "p1", direction: 1.5, strength: 1 } satisfies ToramInput);
 		controller.receive({ kind: "command", target: "p1", name: "dodge" } satisfies ToramInput);
 		await wait(60);
 
 		const latest = readStateSample(output, 1);
-		expect(latest?.rows).toEqual([[1, { target: "p1", direction: 1.5, strength: 1 }]]);
+		expect(latest?.rows).toEqual([
+			{ "world.commandCount": 1, "world.inputState": { target: "p1", direction: 1.5, strength: 1 } },
+		]);
 		expect(latest?.times[0]?.timeMs).toBeGreaterThan(0);
 
 		// 状态没有变化：发布号不变，读不到新样本
@@ -106,16 +108,20 @@ describe("控制器到状态采集器", () => {
 
 		await host.resume();
 		await wait(40);
-		expect(readStateSample(output, latest?.sequence)?.rows[0]?.[0]).toBe(2);
+		expect(readStateSample(output, latest?.sequence)?.rows[0]?.["world.commandCount"]).toBe(2);
 		await host.dispose();
 	});
 
-	it("选择不存在的字段时抛错", async () => {
+	it("通配选择匹配当前的字段集合；没有匹配的字段时行为空；写法有误时抛错", async () => {
 		const controller = new InputWriter();
 		const host = await GameSystemHost.create({ execution: "same-thread", games, input: controller.buffer });
 		await host.start(live);
-		await expect(host.addObserver({ kind: "state", selection: ["world.none"], samplePeriodMs: 8 })).rejects.toThrow(
-			"状态对象中没有字段",
+		const all = await host.addObserver({ kind: "state", selection: ["world.*"], samplePeriodMs: 8 });
+		expect(readStateSample(all.output)?.rows).toEqual([{ "world.inputState": null, "world.commandCount": 0 }]);
+		const none = await host.addObserver({ kind: "state", selection: ["world.none"], samplePeriodMs: 8 });
+		expect(readStateSample(none.output)?.rows).toEqual([{}]);
+		await expect(host.addObserver({ kind: "state", selection: ["world..hp"], samplePeriodMs: 8 })).rejects.toThrow(
+			"选择的写法有误",
 		);
 		await host.dispose();
 	});
@@ -146,7 +152,7 @@ describe("控制器到事件采集器", () => {
 			{ target: "p1", name: "dodge" },
 			{ target: "p1", name: "dodge" },
 		]);
-		expect(events[0]?.name).toBe("world.commandReceived");
+		expect(events[0]).toMatchObject({ source: "world", name: "commandReceived" });
 		expect(events[1]?.time).toEqual({ timeMs: events[0]?.time.timeMs, cursor: (events[0]?.time.cursor ?? 0) + 1 });
 		expect(readEvents(output)).toEqual([]);
 
@@ -168,11 +174,18 @@ describe("控制器到事件采集器", () => {
 		await host.dispose();
 	});
 
-	it("路径没有对应的反应器时创建即抛错", async () => {
-		const { host } = await startHost();
-		await expect(
-			host.addObserver({ kind: "event", selection: ["campA.team[1].player[1].damaged"], capacity: 4 }),
-		).rejects.toThrow("所有权路径没有对应的反应器: campA.team[1].player[1]");
+	it("通配选择按来源路径匹配；尚不存在的实体可以被选择；不足两段时创建即抛错", async () => {
+		const { host, send } = await startHost();
+		const any = await host.addObserver({ kind: "event", selection: ["**.commandReceived"], capacity: 4 });
+		const absent = await host.addObserver({
+			kind: "event",
+			selection: ["campA.team[1].player[1].damaged"],
+			capacity: 4,
+		});
+		send("dodge");
+		await wait(60);
+		expect(readEvents(any.output).map((event) => event.source)).toEqual(["world"]);
+		expect(readEvents(absent.output)).toEqual([]);
 		await expect(host.addObserver({ kind: "event", selection: ["damaged"], capacity: 4 })).rejects.toThrow(
 			"事件选择需要写成",
 		);
@@ -209,14 +222,16 @@ describe("多方案", () => {
 		await host.start({ schemes: [scheme, scheme, scheme], input: "live" });
 		const state = await host.addObserver({ kind: "state", selection: ["world.commandCount"], samplePeriodMs: 8 });
 		const events = await host.addObserver({ kind: "event", selection: ["world.commandReceived"], capacity: 8 });
-		expect(readStateSample(state.output)).toMatchObject({ rows: [[0], [0], [0]] });
+		expect(readStateSample(state.output)).toMatchObject({
+			rows: [0, 0, 0].map((count) => ({ "world.commandCount": count })),
+		});
 
 		controller.receive({ kind: "command", target: "p1", name: "dodge" } satisfies ToramInput);
 		controller.receive({ kind: "command", target: "p1", name: "guard" } satisfies ToramInput);
 		await wait(60);
 
 		const sample = readStateSample(state.output);
-		expect(sample?.rows).toEqual([[2], [2], [2]]);
+		expect(sample?.rows).toEqual([2, 2, 2].map((count) => ({ "world.commandCount": count })));
 		expect(sample?.times).toHaveLength(3);
 
 		// 每个游戏系统各发布自己的事件，记录带方案序号
@@ -238,7 +253,7 @@ describe("多方案", () => {
 		await host.start({ schemes: [recorded, recorded], input: "replay" });
 		const replayed = await host.addObserver({ kind: "state", selection: ["world.commandCount"], samplePeriodMs: 8 });
 		await wait((recording.at(-1)?.timeMs ?? 0) + 60);
-		expect(readStateSample(replayed.output)?.rows).toEqual([[2], [2]]);
+		expect(readStateSample(replayed.output)?.rows).toEqual([2, 2].map((count) => ({ "world.commandCount": count })));
 		await host.dispose();
 	});
 

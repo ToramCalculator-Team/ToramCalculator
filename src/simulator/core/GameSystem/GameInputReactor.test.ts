@@ -6,7 +6,6 @@ import type { TimedCommand } from "../Input/GameInput";
 import { createInputBuffer, writeInput } from "../Input/InputBuffer";
 import { InputBufferSampler } from "../Input/InputBufferSampler";
 import { InputReplayer } from "../Input/InputReplayer";
-import type { GameState } from "./GameSystem";
 import { ReactorGameSystem } from "./ReactorGameSystem";
 
 /** 输入反应器出口上出现的一个值，连同它所在的逻辑时刻与微步。 */
@@ -39,8 +38,6 @@ class Probe extends Reactor {
 
 /** 只装配输入反应器与探针的游戏系统。 */
 class ProbeSystem extends ReactorGameSystem {
-	readonly state: GameState = {};
-
 	readonly published: Published[] = [];
 
 	constructor() {

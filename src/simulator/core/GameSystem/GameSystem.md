@@ -18,8 +18,19 @@ interface GameSystemEnvironment {
   initialState?: GameState;
 }
 
+/** 一条事件：发布它的实体的所有权路径、事件名与负载。 */
+interface GameEvent {
+  source: string;
+  name: string;
+  payload: unknown;
+}
+
 interface GameSystem {
-  /** 统一状态对象，每个逻辑时刻的工作完成后可以一致读取。 */
+  /**
+   * 统一状态对象：以字段路径为键的只读视图，每个逻辑时刻的工作完成后可以一致读取。
+   *
+   * 字段路径是所有权路径加字段名；键集合随实体的创建与移除变化。
+   */
   readonly state: GameState;
 
   /**
@@ -55,14 +66,12 @@ interface GameSystem {
   onAdvance(listener: (time: GameTime) => void): () => void;
 
   /**
-   * 订阅一个事件。
+   * 订阅游戏系统发布的全部事件。
    *
-   * @param selection 所有权路径加事件名，如 `campA.team[1].player[1].damaged`
-   * @param listener 事件发布时同步调用，参数为事件负载
+   * @param listener 事件发布时同步调用
    * @returns 取消订阅的函数
-   * @throws 路径没有对应的实体时抛出错误
    */
-  onEvent(selection: string, listener: (payload: unknown) => void): () => void;
+  onEvent(listener: (event: GameEvent) => void): () => void;
 
   /** 释放运行时资源；此后系统不再推进，也不再被读取。 */
   dispose(): void;
@@ -121,13 +130,19 @@ system.advance(inputs, clock.nowMs());
 
 统一状态对象中，连续量以分段参数表达（起点值、变化率、分段起始时刻），离散量直接放值；分段切换落在逻辑工作上。
 
-### 5. 事件按所有权路径订阅
+### 5. 状态与事件带所有权路径
 
-事件在事实成立时同步交给订阅者，发生时刻是当时正在进行的那项逻辑工作的时刻。事件采集器与终止观察者都经这个入口订阅；订阅只读，不改变事件的产生与内部响应。
+**设计理念**：实体在运行中创建与移除，寻址信息由事实自己携带，订阅方按路径筛选。
+
+所有权路径标识一个实体，如 `campA.team[1].player[1]`：实体存活期间路径不变，一次运行内不复用。状态字段的路径是所有权路径加字段名，事件的 `source` 是发布它的实体的所有权路径。
+
+实体创建时登记自己的字段、移除时注销，状态对象的键集合随之变化。读取方每次读取时按[选择](../Observer/Observer.md#选择)匹配当前的键集合。
+
+事件经唯一出口发布：事实成立时同步交给全部订阅者，发生时刻是当时正在进行的那项逻辑工作的时刻。运行中创建的实体发布的事件从创建起即可被订阅者收到。事件采集器与终止观察者都经这个入口订阅，按[选择](../Observer/Observer.md#选择)筛选；订阅只读，不改变事件的产生与内部响应。
 
 ### 6. 订阅由消费方管理
 
-`onAdvance` 返回取消注册的函数，订阅方在创建时注册、移除时取消。同一次通知按注册顺序同步调用，通知期间不推进下一项工作。订阅方在通知内释放游戏系统时，推进随即停止。
+`onAdvance` 与 `onEvent` 返回取消注册的函数，订阅方在创建时注册、移除时取消。同一次通知按注册顺序同步调用，通知期间不推进下一项工作。订阅方在通知内释放游戏系统时，推进随即停止。
 
 ### 7. 具体游戏以游戏系统的类接入
 

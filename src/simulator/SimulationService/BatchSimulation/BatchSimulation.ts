@@ -13,13 +13,13 @@ export interface BatchSimulationTask {
 	readonly scheme: Scheme;
 	/** 终止条件。 */
 	readonly termination: TerminationConditions;
-	/** 参与记录的字段：统一状态对象的字段路径。 */
+	/** 参与记录的字段：状态字段的选择。 */
 	readonly recording: readonly string[];
 }
 
 /** 运行记录。 */
 export interface ExperimentRecord {
-	/** 每个字段一条变化点序列。 */
+	/** 每个出现过的字段一条变化点序列。 */
 	readonly series: readonly FieldSeries[];
 	/** 终止原因与终止时的逻辑时刻。 */
 	readonly termination: TerminationResult;

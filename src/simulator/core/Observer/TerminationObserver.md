@@ -12,9 +12,9 @@
 ```typescript
 /** 一项终止条件。 */
 type TerminationCondition =
-  /** 事件发生时终止；选择的写法是所有权路径加事件名。 */
+  /** 匹配选择的事件发生时终止；选择的写法见 [Observer.md](./Observer.md#选择)。 */
   | { kind: "event"; selection: string }
-  /** 字段的值与阈值的比较成立时终止；字段是统一状态对象的字段路径。 */
+  /** 字段的值与阈值的比较成立时终止；字段是统一状态对象的字段路径，字段存在且为数值时参与比较。 */
   | { kind: "threshold"; field: string; comparison: "<" | "<=" | ">" | ">=" | "=="; value: number };
 
 /** 终止条件。 */
@@ -39,7 +39,7 @@ class TerminationObserver {
   /**
    * @param gameSystem 被判断的游戏系统
    * @param conditions 终止条件
-   * @throws 条件引用的字段或事件所在的反应器不存在时抛出错误
+   * @throws 事件条件的选择写法有误时抛出错误
    */
   constructor(gameSystem: GameSystem, conditions: TerminationConditions);
 
@@ -64,7 +64,7 @@ class TerminationObserver {
 
 ### 2. 终止条件是数据
 
-终止条件以可跨线程传输的纯数据描述。条件有两种：事件与阈值，任意一项成立即终止。阵营成员全部死亡这类条件写成阈值：游戏系统把阵营的存活人数登记为字段，条件是该字段 `<= 0`。
+终止条件以可跨线程传输的纯数据描述。条件有两种：事件与阈值，任意一项成立即终止。事件条件按选择匹配，运行中创建的实体发布的事件同样参与判断。阵营成员全部死亡这类条件写成阈值：游戏系统把阵营的存活人数登记为字段，条件是该字段 `<= 0`。
 
 ### 3. 终止在工作边界上报
 

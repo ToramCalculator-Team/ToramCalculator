@@ -93,7 +93,7 @@ describe("模拟服务跑通托拉姆物语", () => {
 		await lifecycle.start({ schemes: [scheme], input: "live" });
 		expect(lifecycle.getState()).toBe("Running");
 		const consumer = await simulation.attachConsumer(declaration);
-		expect(renderer.latest()?.rows[0]).toEqual([0, null]);
+		expect(renderer.latest()?.rows[0]).toEqual({ "world.commandCount": 0, "world.inputState": null });
 
 		// 输入经采样到达世界，再经采集器到达渲染器
 		input.receive({ kind: "state", target: "p1", direction: 0.5, strength: 1 } satisfies ToramInput);
@@ -104,17 +104,20 @@ describe("模拟服务跑通托拉姆物语", () => {
 			args: { skillId: "魔法炮" },
 		} satisfies ToramInput);
 		await wait(60);
-		expect(renderer.latest()?.rows[0]).toEqual([1, { target: "p1", direction: 0.5, strength: 1 }]);
+		expect(renderer.latest()?.rows[0]).toEqual({
+			"world.commandCount": 1,
+			"world.inputState": { target: "p1", direction: 0.5, strength: 1 },
+		});
 
 		// 暂停期间写入的输入在恢复后生效
 		await lifecycle.pause();
 		expect(lifecycle.getState()).toBe("Paused");
 		input.receive({ kind: "command", target: "p1", name: "dodge" } satisfies ToramInput);
 		await wait(40);
-		expect(renderer.latest()?.rows[0]?.[0]).toBe(1);
+		expect(renderer.latest()?.rows[0]?.["world.commandCount"]).toBe(1);
 		await lifecycle.resume();
 		await wait(40);
-		expect(renderer.latest()?.rows[0]?.[0]).toBe(2);
+		expect(renderer.latest()?.rows[0]?.["world.commandCount"]).toBe(2);
 
 		// 停止卸载游戏系统；重新启动后从初始状态与逻辑时刻 0 开始，上一次运行的输入不再生效
 		const recorded = await lifecycle.stop();
@@ -141,22 +144,29 @@ describe("模拟服务跑通托拉姆物语", () => {
 		// 同一份录制在交互式模拟中回放：按宿主时钟推进，输入控制器的输入不进入游戏系统
 		await lifecycle.start({ schemes: [recordedScheme], input: "replay" });
 		const replaying = await simulation.attachConsumer(declaration);
-		expect(renderer.latest()?.rows[0]).toEqual([0, null]);
+		expect(renderer.latest()?.rows[0]).toEqual({ "world.commandCount": 0, "world.inputState": null });
 		input.receive({ kind: "command", target: "p1", name: "guard" } satisfies ToramInput);
 		await wait((recorded.at(-1)?.timeMs ?? 0) + 60);
-		expect(renderer.latest()?.rows[0]).toEqual([2, { target: "p1", direction: 0.5, strength: 1 }]);
+		expect(renderer.latest()?.rows[0]).toEqual({
+			"world.commandCount": 2,
+			"world.inputState": { target: "p1", direction: 0.5, strength: 1 },
+		});
 		expect(await lifecycle.stop()).toEqual(recorded);
 		await replaying.close();
 
 		await lifecycle.start({ schemes: [scheme], input: "live" });
 		const restarted = await simulation.attachConsumer(declaration);
 		await wait(40);
-		expect(renderer.latest()).toMatchObject({ sequence: 1, times: [{ timeMs: 0 }], rows: [[0, null]] });
+		expect(renderer.latest()).toMatchObject({
+			sequence: 1,
+			times: [{ timeMs: 0 }],
+			rows: [{ "world.commandCount": 0, "world.inputState": null }],
+		});
 
 		input.receive({ kind: "command", target: "p1", name: "guard" } satisfies ToramInput);
 		await wait(40);
 		const sample = renderer.latest();
-		expect(sample?.rows[0]?.[0]).toBe(1);
+		expect(sample?.rows[0]?.["world.commandCount"]).toBe(1);
 		expect(sample?.times[0]?.timeMs).toBeLessThan(100);
 
 		await restarted.close();
@@ -207,12 +217,13 @@ describe("批量模拟跑通托拉姆物语", () => {
 		expect(await service.submitBatch(task)).toEqual(record);
 	});
 
-	it("注册表中没有方案的游戏标识或字段不存在时失败", async () => {
+	it("注册表中没有方案的游戏标识或选择的写法有误时失败；没有匹配的字段时没有序列", async () => {
 		const service = createService();
 		await expect(service.submitBatch({ ...task, scheme: { ...task.scheme, gameId: "other" } })).rejects.toThrow(
 			"游戏注册表中没有: other",
 		);
-		await expect(service.submitBatch({ ...task, recording: ["world.none"] })).rejects.toThrow("状态对象中没有字段");
+		await expect(service.submitBatch({ ...task, recording: ["world..none"] })).rejects.toThrow("选择的写法有误");
+		expect((await service.submitBatch({ ...task, recording: ["world.none"] })).series).toEqual([]);
 
 		// 失败的任务不影响后续任务
 		expect((await service.submitBatch(task)).termination).toEqual({ reason: "workExhausted", timeMs: 40 });

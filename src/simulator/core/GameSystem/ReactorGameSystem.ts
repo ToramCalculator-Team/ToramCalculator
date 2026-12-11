@@ -1,9 +1,10 @@
 import { App } from "~/lib/Reactor/core/reactor";
 import { type Tag, TimeValue } from "~/lib/Reactor/core/time";
-import type { EventBus } from "~/runtime/Event/EventBus";
+import { EventBus } from "~/runtime/Event/EventBus";
 import type { GameInputPayload, TimedCommand } from "../Input/GameInput";
 import { GameInputReactor } from "./GameInputReactor";
-import type { GameState, GameSystem, GameTime } from "./GameSystem";
+import type { GameEvent, GameState, GameSystem, GameTime } from "./GameSystem";
+import { ObservableState } from "./ObservableState";
 
 /**
  * `GameSystem` 的 Reactor 实现。
@@ -20,14 +21,20 @@ export abstract class ReactorGameSystem<
 	extends App
 	implements GameSystem
 {
-	/** 统一状态对象。 */
-	public abstract readonly state: GameState;
+	/** 可观察字段的登记处；实体创建时登记自己的字段，移除时注销。 */
+	protected readonly observables = new ObservableState();
+
+	/** 统一状态对象：登记处的只读视图。 */
+	public readonly state: GameState = this.observables.view;
 
 	/** 输入反应器：子类把它的出口接到自己的反应器。 */
 	protected readonly input = new GameInputReactor<TState, TCommand>(this);
 
 	/** 逻辑工作完成观察者。 */
 	private readonly advanceListeners = new Set<(time: GameTime) => void>();
+
+	/** 事件订阅者。 */
+	private readonly eventListeners = new Set<(event: GameEvent) => void>();
 
 	/** 截止时刻：不晚于它的事件可以处理。初始化期间没有截止时刻，只执行起始 tag。 */
 	private horizon = TimeValue.never();
@@ -83,24 +90,26 @@ export abstract class ReactorGameSystem<
 		};
 	}
 
-	public onEvent(selection: string, listener: (payload: unknown) => void): () => void {
-		const separator = selection.lastIndexOf(".");
-		if (separator <= 0) {
-			throw new Error(`事件选择需要写成"所有权路径.事件名": ${selection}`);
-		}
-		return this.getEventBus(selection.slice(0, separator)).subscribe(selection.slice(separator + 1), (event) =>
-			listener(event.payload),
-		);
+	public onEvent(listener: (event: GameEvent) => void): () => void {
+		this.eventListeners.add(listener);
+		return () => {
+			this.eventListeners.delete(listener);
+		};
 	}
 
 	/**
-	 * 按所有权路径取得对应实体的事件总线；有事件的子类覆盖。
+	 * 为一个实体创建事件总线。
 	 *
-	 * @param path 所有权路径
-	 * @throws 路径没有对应的实体时抛出错误
+	 * @param source 实体的所有权路径
+	 * @returns 事件总线；它发布的事件带上 `source` 交给游戏系统的事件订阅者
 	 */
-	protected getEventBus(path: string): EventBus {
-		throw new Error(`所有权路径没有对应的实体: ${path}`);
+	protected createEventBus(source: string): EventBus {
+		return new EventBus(({ name, payload }) => {
+			const event: GameEvent = { source, name, payload };
+			for (const listener of [...this.eventListeners]) {
+				listener(event);
+			}
+		});
 	}
 
 	public dispose(): void {

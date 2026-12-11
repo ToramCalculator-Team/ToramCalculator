@@ -1,7 +1,7 @@
 /** 状态观察声明。 */
 export interface StateObserverDeclaration {
 	kind: "state";
-	/** 从统一状态对象检出的字段路径。 */
+	/** 状态字段的选择，写法见 [Observer.md](./Observer.md#选择)。 */
 	selection: readonly string[];
 	/** 采样周期，单位毫秒；真实时间，不随倍速变化。 */
 	samplePeriodMs: number;
@@ -10,7 +10,7 @@ export interface StateObserverDeclaration {
 /** 事件观察声明。 */
 export interface EventObserverDeclaration {
 	kind: "event";
-	/** 订阅的事件：所有权路径加事件名，如 `campA.team[1].player[1].damaged`。 */
+	/** 事件的选择，写法见 [Observer.md](./Observer.md#选择)，如 `campA.team[1].player[1].damaged`、`**.damaged`。 */
 	selection: readonly string[];
 	/** 事件缓冲容量，单位事件数；创建时定死。 */
 	capacity: number;

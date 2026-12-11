@@ -1,5 +1,6 @@
 import type { GameSystem, GameTime } from "../GameSystem/GameSystem";
 import type { GameObserver, StateObserverDeclaration } from "./Observer";
+import { createStateSelector } from "./Selection";
 
 /** 状态采集器读取的游戏系统能力。 */
 export type StateSource = Pick<GameSystem, "state" | "getLastWorkTime">;
@@ -8,8 +9,8 @@ export type StateSource = Pick<GameSystem, "state" | "getLastWorkTime">;
 export interface StateSample {
 	/** 发布号，每写出一份样本递增。 */
 	readonly sequence: number;
-	/** 每个方案占一行，顺序与启动时的方案列表一致；行内是选中字段的值，顺序与声明的选择一致。 */
-	readonly rows: readonly (readonly unknown[])[];
+	/** 每个方案占一行，顺序与启动时的方案列表一致；行内是采样时匹配到的字段，以字段路径为键。 */
+	readonly rows: readonly Readonly<Record<string, unknown>>[];
 	/** 每行对应的求值时刻。 */
 	readonly times: readonly GameTime[];
 }
@@ -32,7 +33,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /**
- * 状态采集器：按声明的采样周期读取全部游戏系统的选中字段，有变化时把最新样本写入输出缓冲。
+ * 状态采集器：按声明的采样周期读取全部游戏系统中选择匹配到的字段，有变化时把最新样本写入输出缓冲。
  *
  * 设计见 [StateCollector.md](./StateCollector.md)。
  */
@@ -48,6 +49,8 @@ export class StateCollector implements GameObserver {
 
 	private readonly timer: ReturnType<typeof setInterval>;
 
+	private readonly select: ReturnType<typeof createStateSelector>;
+
 	/** 上一份样本中各行字段值的文本，用于判断是否有变化。 */
 	private lastRows: string | undefined;
 
@@ -55,20 +58,14 @@ export class StateCollector implements GameObserver {
 	 * @param sources 被观察的游戏系统，每个方案一个，顺序与方案列表一致
 	 * @param advancedToMs 读取这些游戏系统已推进到的逻辑时刻，单位毫秒
 	 * @param declaration 字段选择与采样周期
-	 * @throws 选择了状态对象中不存在的字段时抛出错误
+	 * @throws 选择的写法有误时抛出错误
 	 */
 	constructor(
 		private readonly sources: readonly StateSource[],
 		private readonly advancedToMs: () => number,
-		private readonly declaration: StateObserverDeclaration,
+		declaration: StateObserverDeclaration,
 	) {
-		for (const source of sources) {
-			for (const path of declaration.selection) {
-				if (!Object.hasOwn(source.state, path)) {
-					throw new Error(`状态对象中没有字段: ${path}`);
-				}
-			}
-		}
+		this.select = createStateSelector(declaration.selection);
 		this.capacity = ROW_CAPACITY * sources.length;
 		this.output = new SharedArrayBuffer(HEADER_BYTES + this.capacity);
 		this.header = new Int32Array(this.output, 0, 2);
@@ -81,8 +78,9 @@ export class StateCollector implements GameObserver {
 	}
 
 	private sample(): void {
-		const { selection } = this.declaration;
-		const rows = this.sources.map((source) => selection.map((path) => source.state[path]));
+		const rows = this.sources.map((source) =>
+			Object.fromEntries(this.select(source.state).map((path) => [path, source.state[path]])),
+		);
 		const rowsText = JSON.stringify(rows);
 		if (rowsText === this.lastRows) {
 			return;

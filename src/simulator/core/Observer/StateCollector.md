@@ -17,7 +17,7 @@
 /** 状态观察声明。 */
 interface StateObserverDeclaration {
   kind: "state";
-  /** 从统一状态对象检出的字段路径。 */
+  /** 状态字段的选择，写法见 [Observer.md](./Observer.md#选择)。 */
   selection: readonly string[];
   /** 采样周期，单位毫秒；真实时间，不随倍速变化。 */
   samplePeriodMs: number;
@@ -27,8 +27,8 @@ interface StateObserverDeclaration {
 interface StateSample {
   /** 发布号，每写出一份样本递增。 */
   sequence: number;
-  /** 每个方案占一行，顺序与方案列表一致；行内的字段顺序与选择一致。 */
-  rows: readonly (readonly unknown[])[];
+  /** 每个方案占一行，顺序与方案列表一致；行内是采样时匹配到的字段，以字段路径为键。 */
+  rows: readonly Readonly<Record<string, unknown>>[];
   /** 每行对应采样时的求值时刻与同刻序号。 */
   times: readonly GameTime[];
 }
@@ -38,7 +38,7 @@ class StateCollector implements GameObserver {
    * @param sources 被观察的游戏系统，每个方案一个
    * @param advancedToMs 读取这些游戏系统已推进到的逻辑时刻，单位毫秒
    * @param declaration 字段选择与采样周期
-   * @throws 选择了状态对象中不存在的字段时抛出错误
+   * @throws 选择的写法有误时抛出错误
    */
   constructor(sources: readonly StateSource[], advancedToMs: () => number, declaration: StateObserverDeclaration);
 
@@ -50,7 +50,7 @@ class StateCollector implements GameObserver {
 }
 ```
 
-字段路径引用状态对象已有的结构，字段与值的类型由状态对象的类型定义约束；消费端只声明选择，不描述转换。
+字段与值的类型由状态对象的类型定义约束；消费端只声明选择，不描述转换。
 
 ## 关键设计决策
 
@@ -72,7 +72,7 @@ class StateCollector implements GameObserver {
 
 ### 5. 没有变化不重复写入
 
-选中字段全部未变化时不写新样本，发布号不变，消费端据此区分新数据与重复读取。静止与暂停期间采样照常进行，求值结果不变，因此不重复写入。
+匹配到的字段集合与字段值全部未变化时不写新样本，发布号不变，消费端据此区分新数据与重复读取。静止与暂停期间采样照常进行，求值结果不变，因此不重复写入。
 
 ### 6. 时间随样本走
 
@@ -84,7 +84,11 @@ class StateCollector implements GameObserver {
 
 ### 8. 写出失败时停止采集
 
-输出缓冲的容量按方案数分配。样本超出容量说明选择的字段过多，属于装配错误；采集器停止采样并抛出错误。
+输出缓冲的容量按方案数分配。样本超出容量说明选择匹配到的字段过多，属于装配错误；采集器停止采样并抛出错误。
+
+### 9. 行内字段随实体集合变化
+
+每个方案的行各自按选择匹配该方案游戏系统当前的字段集合：实体创建后它的字段出现在之后的样本中，移除后不再出现。消费端按字段路径取值，路径中的所有权路径标识实体。
 
 ## 已知代价
 

@@ -16,7 +16,7 @@
 /** 状态观察声明。 */
 interface StateObserverDeclaration {
   kind: "state";
-  /** 消费端选择的数据字段。 */
+  /** 状态字段的选择。 */
   selection: readonly string[];
   /** 采样周期，单位毫秒；真实时间，不随倍速变化。 */
   samplePeriodMs: number;
@@ -25,7 +25,7 @@ interface StateObserverDeclaration {
 /** 事件观察声明。 */
 interface EventObserverDeclaration {
   kind: "event";
-  /** 消费端订阅的事件名。 */
+  /** 事件的选择。 */
   selection: readonly string[];
   /** 事件缓冲容量，单位事件数；容量不足时显形失败。 */
   capacity: number;

@@ -1,5 +1,6 @@
 import type { GameSystem, GameTime } from "../GameSystem/GameSystem";
 import type { EventObserverDeclaration, GameObserver } from "./Observer";
+import { createEventMatcher } from "./Selection";
 
 /** 事件采集器读取的游戏系统能力。 */
 export type EventSource = Pick<GameSystem, "onEvent" | "getLastWorkTime" | "onAdvance">;
@@ -8,7 +9,9 @@ export type EventSource = Pick<GameSystem, "onEvent" | "getLastWorkTime" | "onAd
 export interface EventRecord {
 	/** 方案序号：事件来自方案列表中的第几个方案的游戏系统。 */
 	readonly scheme: number;
-	/** 事件的选择写法：所有权路径加事件名。 */
+	/** 发布事件的实体的所有权路径。 */
+	readonly source: string;
+	/** 事件名。 */
 	readonly name: string;
 	/** 事件负载。 */
 	readonly payload: unknown;
@@ -37,15 +40,12 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /**
- * 事件采集器：按声明订阅全部游戏系统的事件，按发生顺序写入事件缓冲，在逻辑时刻完成时提交。
- *
- * 选择的写法是所有权路径加事件名，最后一段是事件名：`campA.team[1].player[1].damaged`。
+ * 事件采集器：订阅全部游戏系统的事件，把选择匹配到的事件按发生顺序写入事件缓冲，在逻辑时刻完成时提交。
  *
  * 设计见 [EventCollector.md](./EventCollector.md)。
  */
 // TODO: 游戏包的事件目录就绪后，创建时对照目录校验事件名
 // TODO: 起始时刻没有工作边界通知，该时刻发布的事件要到下一个时刻完成时才提交
-// TODO: 按需支持一次订阅多个实体的写法（通配或父级路径）
 export class EventCollector implements GameObserver {
 	readonly output: SharedArrayBuffer;
 
@@ -61,7 +61,7 @@ export class EventCollector implements GameObserver {
 	/**
 	 * @param sources 被观察的游戏系统，每个方案一个，顺序与方案列表一致
 	 * @param declaration 订阅的事件与缓冲容量
-	 * @throws 选择中的路径没有对应的实体时抛出错误
+	 * @throws 选择的写法有误时抛出错误
 	 */
 	constructor(
 		sources: readonly EventSource[],
@@ -70,22 +70,15 @@ export class EventCollector implements GameObserver {
 		this.output = new SharedArrayBuffer(HEADER_BYTES + declaration.capacity * SLOT_BYTES);
 		this.header = new Int32Array(this.output, 0, 3);
 		this.view = new DataView(this.output);
-		this.cancels = sources.map((source) => source.onAdvance(() => this.commit()));
-		try {
-			for (const [scheme, source] of sources.entries()) {
-				for (const selection of declaration.selection) {
-					this.cancels.push(
-						source.onEvent(selection, (payload) =>
-							this.receive({ scheme, name: selection, payload, time: source.getLastWorkTime() }),
-						),
-					);
+		const matches = createEventMatcher(declaration.selection);
+		this.cancels = sources.flatMap((source, scheme) => [
+			source.onAdvance(() => this.commit()),
+			source.onEvent((event) => {
+				if (matches(event)) {
+					this.receive({ scheme, ...event, time: source.getLastWorkTime() });
 				}
-			}
-		} catch (error) {
-			// 选择有误时不留下任何订阅
-			void this.close();
-			throw error;
-		}
+			}),
+		]);
 	}
 
 	async close(): Promise<void> {
@@ -101,7 +94,9 @@ export class EventCollector implements GameObserver {
 		}
 		const bytes = encoder.encode(JSON.stringify(record));
 		if (bytes.length > SLOT_TEXT_BYTES) {
-			this.fail(`事件 ${record.name} 的记录为 ${bytes.length} 字节，超出事件槽的 ${SLOT_TEXT_BYTES} 字节`);
+			this.fail(
+				`事件 ${record.source}.${record.name} 的记录为 ${bytes.length} 字节，超出事件槽的 ${SLOT_TEXT_BYTES} 字节`,
+			);
 			return;
 		}
 		if (this.written - Atomics.load(this.header, CONSUMED) >= this.declaration.capacity) {

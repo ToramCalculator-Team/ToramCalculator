@@ -1,10 +1,11 @@
 import type { GameSystem } from "../GameSystem/GameSystem";
+import { createEventMatcher } from "./Selection";
 
 /** 一项终止条件。 */
 export type TerminationCondition =
-	/** 事件发生时终止；选择的写法是所有权路径加事件名。 */
+	/** 匹配选择的事件发生时终止；选择的写法见 [Observer.md](./Observer.md#选择)。 */
 	| { readonly kind: "event"; readonly selection: string }
-	/** 字段的值与阈值的比较成立时终止；字段是统一状态对象的字段路径。 */
+	/** 字段的值与阈值的比较成立时终止；字段是统一状态对象的字段路径，字段存在且为数值时参与比较。 */
 	| {
 			readonly kind: "threshold";
 			readonly field: string;
@@ -60,30 +61,26 @@ export class TerminationObserver {
 	/**
 	 * @param gameSystem 被判断的游戏系统
 	 * @param conditions 终止条件
-	 * @throws 条件引用的字段或事件所在的实体不存在时抛出错误
+	 * @throws 事件条件的选择写法有误时抛出错误
 	 */
 	constructor(
 		private readonly gameSystem: GameSystem,
 		private readonly conditions: TerminationConditions,
 	) {
-		try {
-			for (const condition of conditions.conditions ?? []) {
-				if (condition.kind === "threshold") {
-					if (!Object.hasOwn(gameSystem.state, condition.field)) {
-						throw new Error(`状态对象中没有字段: ${condition.field}`);
-					}
-					this.thresholds.push(condition);
-				} else {
-					this.cancels.push(
-						gameSystem.onEvent(condition.selection, () => {
-							this.occurred ??= condition;
-						}),
-					);
-				}
+		const eventConditions: { condition: TerminationCondition; matches: ReturnType<typeof createEventMatcher> }[] = [];
+		for (const condition of conditions.conditions ?? []) {
+			if (condition.kind === "threshold") {
+				this.thresholds.push(condition);
+			} else {
+				eventConditions.push({ condition, matches: createEventMatcher([condition.selection]) });
 			}
-		} catch (error) {
-			this.dispose();
-			throw error;
+		}
+		if (eventConditions.length > 0) {
+			this.cancels.push(
+				gameSystem.onEvent((event) => {
+					this.occurred ??= eventConditions.find(({ matches }) => matches(event))?.condition;
+				}),
+			);
 		}
 		this.cancels.push(gameSystem.onAdvance(() => this.check()));
 	}

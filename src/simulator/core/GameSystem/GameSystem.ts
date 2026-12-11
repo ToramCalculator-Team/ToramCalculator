@@ -9,6 +9,16 @@ export interface GameTime {
 /** 游戏系统向外发布的状态快照。 */
 export interface GameState extends Record<string, unknown> {}
 
+/** 一条事件。 */
+export interface GameEvent {
+	/** 发布事件的实体的所有权路径。 */
+	readonly source: string;
+	/** 事件名。 */
+	readonly name: string;
+	/** 事件负载。 */
+	readonly payload: unknown;
+}
+
 /** 游戏系统构造时获得的执行环境。 */
 export interface GameSystemEnvironment {
 	/** 方案的初始状态。 */
@@ -24,7 +34,11 @@ export interface GameSystemEnvironment {
  * 设计见 [GameSystem.md](./GameSystem.md)。
  */
 export interface GameSystem {
-	/** 统一状态对象，每个逻辑时刻的工作完成后可以一致读取。 */
+	/**
+	 * 统一状态对象：以字段路径为键的只读视图，每个逻辑时刻的工作完成后可以一致读取。
+	 *
+	 * 字段路径是所有权路径加字段名；键集合随实体的创建与移除变化。
+	 */
 	readonly state: GameState;
 
 	/**
@@ -66,14 +80,14 @@ export interface GameSystem {
 	onAdvance(listener: (time: GameTime) => void): () => void;
 
 	/**
-	 * 订阅一个事件。
+	 * 订阅游戏系统发布的全部事件。
 	 *
-	 * @param selection 所有权路径加事件名，如 `campA.team[1].player[1].damaged`
-	 * @param listener 事件发布时同步调用，参数为事件负载
+	 * 事件带发布它的实体的所有权路径；运行中创建的实体发布的事件同样交给订阅者。
+	 *
+	 * @param listener 事件发布时同步调用
 	 * @returns 取消订阅的函数
-	 * @throws 路径没有对应的实体时抛出错误
 	 */
-	onEvent(selection: string, listener: (payload: unknown) => void): () => void;
+	onEvent(listener: (event: GameEvent) => void): () => void;
 
 	/** 释放运行时资源；此后系统不再推进，也不再被读取。 */
 	dispose(): void;

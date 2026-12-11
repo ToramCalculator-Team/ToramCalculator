@@ -2,12 +2,13 @@
 
 ## 模块职责
 
-ReactorGameSystem 是 [GameSystem](./GameSystem.md) 的 Reactor 实现，具体游戏在它之上只提供反应器网络与统一状态对象。
+ReactorGameSystem 是 [GameSystem](./GameSystem.md) 的 Reactor 实现，具体游戏在它之上只提供反应器网络。
 
 1. **推进**：在 `advance` 内同步处理事件队列，范围由截止时刻限定。
 2. **输入**：把驱动方交付的带时刻输入经[输入反应器](./GameInputReactor.md)排进事件队列。
 3. **时刻**：用逻辑时刻表达运行库的进度。
 4. **工作边界**：一个逻辑时刻的全部微步完成后通知订阅者。
+5. **观察出口**：持有统一状态对象的登记处与事件出口，实体经它们登记字段、发布事件。
 
 ## 理想结构
 
@@ -15,8 +16,11 @@ ReactorGameSystem 是 [GameSystem](./GameSystem.md) 的 Reactor 实现，具体�
 abstract class ReactorGameSystem<TState, TCommand> extends App implements GameSystem {
   constructor();
 
-  /** 统一状态对象，由子类提供。 */
-  abstract readonly state: GameState;
+  /** 可观察字段的登记处；实体创建时登记自己的字段，移除时注销。 */
+  protected readonly observables: ObservableState;
+
+  /** 统一状态对象：登记处的只读视图。 */
+  readonly state: GameState;
 
   /** 输入反应器：子类把它的出口接到自己的反应器。 */
   protected readonly input: GameInputReactor<TState, TCommand>;
@@ -25,22 +29,27 @@ abstract class ReactorGameSystem<TState, TCommand> extends App implements GameSy
   advance(inputs: readonly TimedCommand[], untilMs?: number): void;
   getLastWorkTime(): GameTime;
   onAdvance(listener: (time: GameTime) => void): () => void;
-  onEvent(selection: string, listener: (payload: unknown) => void): () => void;
+  onEvent(listener: (event: GameEvent) => void): () => void;
 
-  /** 按所有权路径取得对应实体的事件总线；有事件的子类覆盖。 */
-  protected getEventBus(path: string): EventBus;
+  /**
+   * 为一个实体创建事件总线。
+   *
+   * @param source 实体的所有权路径
+   * @returns 事件总线；它发布的事件带上 `source` 交给游戏系统的事件订阅者
+   */
+  protected createEventBus(source: string): EventBus;
 
   dispose(): void;
 }
 ```
 
-子类在构造函数中建立反应器网络，并连接输入反应器的两个出口。统一状态对象用 [ObservableState](./ObservableState.ts) 构造：每个字段路径对应一个读取函数，读取时直接取反应器自己持有的值。
+子类在构造函数中建立反应器网络，并连接输入反应器的两个出口。实体用 [ObservableState](./ObservableState.ts) 登记字段：每个字段路径对应一个读取函数，读取时直接取反应器自己持有的值；`define` 返回注销函数，实体移除时调用。实体的事件总线用 `createEventBus` 创建。
 
 ```typescript
 class ToramGameSystem extends ReactorGameSystem<ToramInputState, ToramInputCommand> {
   constructor(environment: GameSystemEnvironment) {
     super();
-    this.world = new World(this, environment.initialState, observables);
+    this.world = new World(this, environment.initialState, this.observables, (source) => this.createEventBus(source));
     this._connect(this.input.stateOut, this.world.inputState);
     this._connect(this.input.commandOut, this.world.inputCommand);
   }
@@ -75,7 +84,11 @@ class ToramGameSystem extends ReactorGameSystem<ToramInputState, ToramInputComma
 
 下一个事件属于之后的逻辑时刻，或这次推进结束时，当前时刻的工作已经完成，此时通知订阅者一次。订阅者因此只看到时刻之间的状态。起始时刻的通知在首次推进中发出，那时起始时刻的输入已经处理完。
 
-### 6. 对运行库的改动
+### 6. 事件在内部订阅者之前交给出口
+
+实体的事件总线发布事件时，先把事件交给游戏系统的事件出口，再分发给总线自己的订阅者。内部订阅者在响应中发布的后续事件因此排在这条事件之后，观察到的顺序与事实成立的顺序一致。
+
+### 7. 对运行库的改动
 
 `~/lib/Reactor` 是官方 reactor-ts 运行库，在它之上只有以下改动：
 

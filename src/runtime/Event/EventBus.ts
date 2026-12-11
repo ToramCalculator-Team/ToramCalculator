@@ -14,6 +14,11 @@ export class EventBus {
 	private readonly listeners = new Map<string, Set<(event: DomainEvent) => void>>();
 
 	/**
+	 * @param outlet 每条事件发布时先交给它，再分发给订阅者
+	 */
+	constructor(private readonly outlet?: (event: DomainEvent) => void) {}
+
+	/**
 	 * 订阅一个事件名。
 	 *
 	 * @param name 事件名
@@ -39,6 +44,7 @@ export class EventBus {
 	 * @param event 事件名与负载
 	 */
 	publish<TPayload>(event: DomainEvent<TPayload>): void {
+		this.outlet?.(event);
 		const listeners = this.listeners.get(event.name);
 		if (listeners === undefined) {
 			return;

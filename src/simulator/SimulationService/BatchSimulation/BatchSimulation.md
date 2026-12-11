@@ -19,13 +19,13 @@ interface BatchSimulationTask {
   scheme: Scheme;
   /** 终止条件。 */
   termination: TerminationConditions;
-  /** 参与记录的字段：统一状态对象的字段路径。 */
+  /** 参与记录的字段：状态字段的选择。 */
   recording: readonly string[];
 }
 
 /** 运行记录。 */
 interface ExperimentRecord {
-  /** 每个字段一条变化点序列。 */
+  /** 每个出现过的字段一条变化点序列。 */
   series: readonly FieldSeries[];
   /** 终止原因与终止时的逻辑时刻。 */
   termination: TerminationResult;

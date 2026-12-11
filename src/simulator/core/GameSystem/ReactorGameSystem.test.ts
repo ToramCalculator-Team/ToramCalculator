@@ -2,13 +2,10 @@ import { describe, expect, it } from "vitest";
 import { Action } from "~/lib/Reactor/core/action";
 import { Timer } from "~/lib/Reactor/core/reactor";
 import { Origin, TimeValue } from "~/lib/Reactor/core/time";
-import type { GameState } from "./GameSystem";
 import { ReactorGameSystem } from "./ReactorGameSystem";
 
 /** 每 10ms 完成一项逻辑工作。 */
 class PeriodicSystem extends ReactorGameSystem {
-	readonly state: GameState = {};
-
 	private readonly tick = new Timer(this, TimeValue.msec(10), TimeValue.msec(10));
 
 	constructor() {
@@ -19,8 +16,6 @@ class PeriodicSystem extends ReactorGameSystem {
 
 /** 100ms 时触发，追加一个微步并调度一个物理动作；500ms 时再触发一次。 */
 class MicrostepSystem extends ReactorGameSystem {
-	readonly state: GameState = {};
-
 	/** 每次反应执行时的名称、逻辑时刻与读到的物理时刻。 */
 	readonly log: { name: string; logicalMs: number; physicalMs: number }[] = [];
 
