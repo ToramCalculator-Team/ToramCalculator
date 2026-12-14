@@ -5,13 +5,14 @@
  *
  * @author Hokeun Kim (hokeunkim@berkeley.edu)
  */
+import { Random } from "../../random";
 import { Action } from "../core/action";
-import type { IOPort } from "../core/port";
 import { InPort, OutPort } from "../core/port";
 import { App, Parameter, Reactor } from "../core/reactor";
 import { State } from "../core/state";
 import { Origin, TimeValue } from "../core/time";
 import { Log } from "../core/util";
+import { Relay } from "./Relay";
 
 Log.setLevel(Log.LogLevel.INFO);
 
@@ -48,8 +49,8 @@ class Point {
 		return distance;
 	}
 
-	public static random(gridSize: number): Point {
-		return new Point(Math.random() * gridSize, Math.random() * gridSize);
+	public static random(gridSize: number, random: Random): Point {
+		return new Point(random.value() * gridSize, random.value() * gridSize);
 	}
 }
 
@@ -174,9 +175,9 @@ export class Producer extends Reactor {
 
 	itemsProduced = new State<number>(0);
 
-	// TODO(hokeun): Change default for numPoints to 100000.
-	constructor(parent: Reactor, numPoints = 10, gridSize = 500, period: TimeValue) {
+	constructor(parent: Reactor, numPoints = 10, gridSize = 500, period: TimeValue, seed = 1) {
 		super(parent);
+		const random = new Random(seed);
 		this.numPoints = new Parameter(numPoints);
 		this.gridSize = new Parameter(gridSize);
 		this.nextCustomer = new Action<NextCustomerMsg>(this, Origin.logical, period);
@@ -194,7 +195,7 @@ export class Producer extends Reactor {
 					// Send CustomerMsg to the consumer.
 					// `this` is reaction, and parent is reactor containing this reaction.
 					// 向消费者发送 CustomerMsg。此处的 `this` 是反应，其 parent 是包含该反应的反应器。
-					toConsumer.set(new CustomerMsg(Point.random(gridSize.get())));
+					toConsumer.set(new CustomerMsg(Point.random(gridSize.get(), random)));
 					// Increase itemsProduced by 1.
 					// 将已生成项目数加一。
 					itemsProduced.set(itemsProduced.get() + 1);
@@ -270,9 +271,14 @@ export class Accumulator extends Reactor {
 	fromFourthQuadrant = new InPort<ConfirmExitMsg>(this);
 
 	toNextAccumulator = new OutPort<ConfirmExitMsg>(this);
+	readonly leaf = new InPort<ConfirmExitMsg>(this);
 
 	constructor(parent: Reactor) {
 		super(parent);
+		this.addReaction([this.leaf], [this.leaf, this.writable(this.toNextAccumulator)], function (leaf, result) {
+			const message = leaf.get();
+			if (message) result.set(message);
+		});
 
 		this.addReaction(
 			[this.fromFirstQuadrant, this.fromSecondQuadrant, this.fromThirdQuadrant, this.fromFourthQuadrant],
@@ -364,13 +370,10 @@ export class Quadrant extends Reactor {
 
 	// TODO(hokeun): After implementing multiports, change these into a multiport, toChildren.
 	// TODO：实现多端口后，将这些端口替换为名为 toChildren 的多端口。
-	toFirstChild = new OutPort<Msg>(this);
-
-	toSecondChild = new OutPort<Msg>(this);
-
-	toThirdChild = new OutPort<Msg>(this);
-
-	toFourthChild = new OutPort<Msg>(this);
+	readonly toFirstChild = new Relay<Msg>(this);
+	readonly toSecondChild = new Relay<Msg>(this);
+	readonly toThirdChild = new Relay<Msg>(this);
+	readonly toFourthChild = new Relay<Msg>(this);
 
 	// Only the ConfirmExitMsg goes through toAccumulator port.
 	// 只有 ConfirmExitMsg 会通过 toAccumulator 端口。
@@ -395,7 +398,7 @@ export class Quadrant extends Reactor {
 	childrenBoundaries = new State<Box[]>([] as Box[]);
 
 	totalCost = new State<number>(0);
-	trollPort = new OutPort<ConfirmExitMsg>(this);
+	readonly accumulator = new Accumulator(this);
 
 	constructor(
 		parent: Reactor,
@@ -410,6 +413,8 @@ export class Quadrant extends Reactor {
 		initCustomers: Point[],
 	) {
 		super(parent);
+		// 叶节点和分区节点共用输出，动态分区保留容器的即时因果接口。
+		this._connect(this.accumulator.toNextAccumulator, this.toAccumulator);
 		this.hasQuadrantProducer = new Parameter(hasQuadrantProducer);
 		this.positionRelativeToParent = new Parameter(positionRelativeToParent);
 		this.boundary = new Parameter(boundary);
@@ -490,15 +495,18 @@ export class Quadrant extends Reactor {
 				this.depth,
 				this.fromProducer,
 				this.writable(this.toProducer),
-				this.writable(this.toFirstChild),
-				this.writable(this.toSecondChild),
-				this.writable(this.toThirdChild),
-				this.writable(this.toFourthChild),
-				this.toFirstChild.asConnectable(),
-				this.toSecondChild.asConnectable(),
-				this.toThirdChild.asConnectable(),
-				this.toFourthChild.asConnectable(),
-				this.toAccumulator.asConnectable(),
+				this.writable(this.toFirstChild.input),
+				this.writable(this.toSecondChild.input),
+				this.writable(this.toThirdChild.input),
+				this.writable(this.toFourthChild.input),
+				this.toFirstChild.out.asConnectable(),
+				this.toSecondChild.out.asConnectable(),
+				this.toThirdChild.out.asConnectable(),
+				this.toFourthChild.out.asConnectable(),
+				this.accumulator.fromFirstQuadrant.asConnectable(),
+				this.accumulator.fromSecondQuadrant.asConnectable(),
+				this.accumulator.fromThirdQuadrant.asConnectable(),
+				this.accumulator.fromFourthQuadrant.asConnectable(),
 				this.localFacilities,
 				this.knownFacilities,
 				this.maxDepthOfKnownOpenFacility,
@@ -506,7 +514,7 @@ export class Quadrant extends Reactor {
 				this.hasChildren,
 				this.childrenBoundaries,
 				this.totalCost,
-				this.writable(this.trollPort),
+				this.writable(this.accumulator.leaf),
 			],
 			function (
 				this,
@@ -526,7 +534,10 @@ export class Quadrant extends Reactor {
 				toSecondChildC,
 				toThirdChildC,
 				toFourthChildC,
-				toAccumulatorC,
+				firstResult,
+				secondResult,
+				thirdResult,
+				fourthResult,
 				localFacilities,
 				knownFacilities,
 				maxDepthOfKnownOpenFacility,
@@ -534,10 +545,9 @@ export class Quadrant extends Reactor {
 				hasChildren,
 				childrenBoundaries,
 				totalCost,
-				trollPort,
+				leafResult,
 			) {
 				const thisReactor = this.getReactor();
-				const toAccumulatorUpstreams: Array<IOPort<ConfirmExitMsg>> = [];
 
 				// Helper functions for mutation reaction.
 				// 变更反应使用的辅助函数。
@@ -565,11 +575,6 @@ export class Quadrant extends Reactor {
 						.push(new Box(facility.get().x, boundary.get().y1, boundary.get().x2, facility.get().y));
 
 					// console.log(`Children boundaries: ${childrenBoundaries.get()[0]}, ${childrenBoundaries.get()[1]}, ${childrenBoundaries.get()[2]}, ${childrenBoundaries.get()[3]}`)
-					const accumulator = new Accumulator(thisReactor);
-					// Connect Accumulator's output to Quadrant's output.
-					// 将 Accumulator 的输出连接到 Quadrant 的输出。
-					toAccumulatorUpstreams.push(accumulator.toNextAccumulator);
-					this.connect(accumulator.toNextAccumulator.asConnectable(), toAccumulatorC);
 
 					const firstChild = new Quadrant(
 						thisReactor,
@@ -584,7 +589,7 @@ export class Quadrant extends Reactor {
 						Point.arrayClone(supportCustomers.get()),
 					);
 					this.connect(toFirstChildC, firstChild.fromProducer.asConnectable());
-					this.connect(firstChild.toAccumulator.asConnectable(), accumulator.fromFirstQuadrant.asConnectable());
+					this.connect(firstChild.toAccumulator.asConnectable(), firstResult);
 
 					const secondChild = new Quadrant(
 						thisReactor,
@@ -599,7 +604,7 @@ export class Quadrant extends Reactor {
 						Point.arrayClone(supportCustomers.get()),
 					);
 					this.connect(toSecondChildC, secondChild.fromProducer.asConnectable());
-					this.connect(secondChild.toAccumulator.asConnectable(), accumulator.fromSecondQuadrant.asConnectable());
+					this.connect(secondChild.toAccumulator.asConnectable(), secondResult);
 
 					const thirdChild = new Quadrant(
 						thisReactor,
@@ -614,7 +619,7 @@ export class Quadrant extends Reactor {
 						Point.arrayClone(supportCustomers.get()),
 					);
 					this.connect(toThirdChildC, thirdChild.fromProducer.asConnectable());
-					this.connect(thirdChild.toAccumulator.asConnectable(), accumulator.fromThirdQuadrant.asConnectable());
+					this.connect(thirdChild.toAccumulator.asConnectable(), thirdResult);
 
 					const fourthChild = new Quadrant(
 						thisReactor,
@@ -629,7 +634,7 @@ export class Quadrant extends Reactor {
 						Point.arrayClone(supportCustomers.get()),
 					);
 					this.connect(toFourthChildC, fourthChild.fromProducer.asConnectable());
-					this.connect(fourthChild.toAccumulator.asConnectable(), accumulator.fromFourthQuadrant.asConnectable());
+					this.connect(fourthChild.toAccumulator.asConnectable(), fourthResult);
 
 					supportCustomers.set([] as Point[]);
 					// Indicate that children quadrant actors have been created.
@@ -684,12 +689,7 @@ export class Quadrant extends Reactor {
 						if (!hasChildren.get()) {
 							// No children, number of facilities will be counted on parent's side.
 							// 没有子节点时，设施数量由父级统计。
-							toAccumulatorUpstreams.forEach((val) => {
-								this.disconnect(val, toAccumulatorC.getPort());
-							});
-							this.connect(trollPort.getPort().asConnectable(), toAccumulatorC);
-
-							trollPort.set(
+							leafResult.set(
 								new ConfirmExitMsg(
 									0, // facilities
 									supportCustomers.get().length, // supportCustomers
@@ -727,15 +727,15 @@ export class FacilityLocation extends App {
 		fast = false,
 		success?: () => void,
 		fail?: () => void,
+		numPoints = 100000,
+		seed = 1,
 	) {
 		super(timeout, keepAlive, fast, success, fail);
-		// TODO(hokeun): Change default for numPoints to 100000.
-		const NUM_POINTS = 100000;
 		const GRID_SIZE = 500;
 		const F = Math.sqrt(2) * GRID_SIZE;
 		const ALPHA = 2.0;
 
-		this.producer = new Producer(this, NUM_POINTS, GRID_SIZE, TimeValue.nsec(1));
+		this.producer = new Producer(this, numPoints, GRID_SIZE, TimeValue.nsec(1), seed);
 
 		this.rootQuadrant = new Quadrant(
 			this,
@@ -758,6 +758,12 @@ export class FacilityLocation extends App {
 }
 
 // ************* Instance FacilityLocation of class FacilityLocation
-const _app = new FacilityLocation("FacilityLocation", undefined, false, true);
+const numPoints = Number(process.argv[2] ?? 100000);
+const seed = Number(process.argv[3] ?? 1);
+if (!Number.isSafeInteger(numPoints) || numPoints < 1 || !Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) {
+	throw new Error("用法为 FacilityLocation.ts [正整数客户数] [0 到 4294967295 的随机种子]");
+}
+console.log(`FacilityLocation points=${numPoints} seed=${seed}`);
+const _app = new FacilityLocation("FacilityLocation", undefined, false, true, undefined, undefined, numPoints, seed);
 // ************* Starting Runtime for FacilityLocation of class FacilityLocation
 _app._start();

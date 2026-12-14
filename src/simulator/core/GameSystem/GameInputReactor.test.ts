@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { InPort } from "~/lib/Reactor/core/port";
 import { Reactor } from "~/lib/Reactor/core/reactor";
 import type { Tag } from "~/lib/Reactor/core/time";
+import { InputBufferSampler } from "~/simulator/SimulationService/InteractiveSimulation/GameSystemHost/InputModule/InputBufferSampler";
+import { InputReplayer } from "~/simulator/SimulationService/InteractiveSimulation/GameSystemHost/InputModule/InputReplayer";
+import {
+	createInputBuffer,
+	writeInput,
+} from "~/simulator/SimulationService/InteractiveSimulation/InputBuffer/InputBuffer";
 import type { TimedCommand } from "../Input/GameInput";
-import { createInputBuffer, writeInput } from "../Input/InputBuffer";
-import { InputBufferSampler } from "../Input/InputBufferSampler";
-import { InputReplayer } from "../Input/InputReplayer";
 import { ReactorGameSystem } from "./ReactorGameSystem";
 
 /** 输入反应器出口上出现的一个值，连同它所在的逻辑时刻与微步。 */

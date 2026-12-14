@@ -128,6 +128,24 @@ export class PrioritySet<P> {
     }
   }
 
+  /** 单次遍历移除失效事件，保留其余节点的原有顺序。 */
+  removeIf(matches: (node: PrioritySetElement<P>) => boolean): void {
+    let previous: PrioritySetElement<P> | undefined;
+    let current = this.head;
+    while (current !== undefined) {
+      const next = current.next;
+      if (matches(current)) {
+        if (previous) previous.next = next;
+        else this.head = next;
+        current.next = undefined;
+        this.count--;
+      } else {
+        previous = current;
+      }
+      current = next;
+    }
+  }
+
   /**
    * Return the number of elements in the queue.
    */

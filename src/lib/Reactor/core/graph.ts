@@ -16,6 +16,8 @@ export class PrecedenceGraph<T> {
 	 */
 	protected adjacencyMap = new Map<T, Set<T>>();
 
+	protected downstreamMap = new Map<T, Set<T>>();
+
 	/**
 	 * The total number of edges in the graph.
 	 */
@@ -26,19 +28,9 @@ export class PrecedenceGraph<T> {
 	 * @param pg A precedence graph
 	 */
 	addAll(pg: this): void {
-		for (const [k, v] of pg.adjacencyMap) {
-			const nodes = this.adjacencyMap.get(k);
-			if (nodes != null) {
-				for (const n of v) {
-					if (!nodes.has(n)) {
-						nodes.add(n);
-						this.numberOfEdges++;
-					}
-				}
-			} else {
-				this.adjacencyMap.set(k, new Set(v));
-				this.numberOfEdges += v.size;
-			}
+		for (const node of pg.getNodes()) this.addNode(node);
+		for (const [downstream, upstreams] of pg.adjacencyMap) {
+			for (const upstream of upstreams) this.addEdge(upstream, downstream);
 		}
 	}
 
@@ -57,15 +49,38 @@ export class PrecedenceGraph<T> {
 	 * @param node The node to retrieve the outgoing nodes of.
 	 */
 	getDownstreamNeighbors(node: T): Set<T> {
-		const backEdges = new Set<T>();
-		this.adjacencyMap.forEach((upstreamNeighbors, downstream) => {
-			upstreamNeighbors.forEach((upstream) => {
-				if (upstream === node) {
-					backEdges.add(downstream);
-				}
-			});
-		});
-		return backEdges;
+		return new Set(this.downstreamMap.get(node));
+	}
+
+	/** 检查一批候选边加入当前无环图后是否成环。 */
+	wouldCreateCycle(edges: Array<[T, T]>): boolean {
+		const addedDownstream = new Map<T, Set<T>>();
+		const additions: Array<[T, T]> = [];
+		for (const [upstream, downstream] of edges) {
+			if (this.adjacencyMap.get(downstream)?.has(upstream)) continue;
+			let targets = addedDownstream.get(upstream);
+			if (!targets) {
+				targets = new Set();
+				addedDownstream.set(upstream, targets);
+			}
+			if (!targets.has(downstream)) {
+				targets.add(downstream);
+				additions.push([upstream, downstream]);
+			}
+		}
+		for (const [upstream, downstream] of additions) {
+			const pending = [downstream];
+			const visited = new Set<T>();
+			while (pending.length > 0) {
+				const node = pending.pop()!;
+				if (node === upstream) return true;
+				if (visited.has(node)) continue;
+				visited.add(node);
+				for (const target of this.downstreamMap.get(node) ?? []) pending.push(target);
+				for (const target of addedDownstream.get(node) ?? []) pending.push(target);
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -122,12 +137,11 @@ export class PrecedenceGraph<T> {
 		if (deps != null) {
 			this.numberOfEdges -= deps.size;
 			this.adjacencyMap.delete(node);
-			for (const [, e] of this.adjacencyMap) {
-				if (e.has(node)) {
-					e.delete(node);
-					this.numberOfEdges--;
-				}
+			for (const upstream of deps) this.downstreamMap.get(upstream)?.delete(node);
+			for (const downstream of this.downstreamMap.get(node) ?? []) {
+				if (this.adjacencyMap.get(downstream)?.delete(node)) this.numberOfEdges--;
 			}
+			this.downstreamMap.delete(node);
 		}
 	}
 
@@ -147,6 +161,12 @@ export class PrecedenceGraph<T> {
 				this.numberOfEdges++;
 			}
 		}
+		let downstreamNodes = this.downstreamMap.get(upstream);
+		if (!downstreamNodes) {
+			downstreamNodes = new Set();
+			this.downstreamMap.set(upstream, downstreamNodes);
+		}
+		downstreamNodes.add(downstream);
 		// Create an entry for `dependsOn` if it doesn't exist.
 		// This is so that the keys of the map contain all the
 		// nodes in the graph.
@@ -162,8 +182,8 @@ export class PrecedenceGraph<T> {
 	 */
 	removeEdge(upstream: T, downstream: T): void {
 		const deps = this.adjacencyMap.get(downstream);
-		if (deps?.has(upstream) ?? false) {
-			deps?.delete(upstream);
+		if (deps?.delete(upstream)) {
+			this.downstreamMap.get(upstream)?.delete(downstream);
 			this.numberOfEdges--;
 		}
 	}
@@ -357,34 +377,16 @@ export class SortablePrecedenceGraph<T extends Sortable<number>> extends Precede
 
 		if (pg == null || type == null) return;
 
-		const visited = new Set();
-		const startNodes = pg.getSourceNodes();
-
-		const search = (upstreamNode: T, downstreamNodes: Set<unknown>): void => {
-			for (const downstreamNode of downstreamNodes) {
-				if (downstreamNode instanceof type) {
-					this.addEdge(upstreamNode, downstreamNode);
-					if (!visited.has(downstreamNode)) {
-						visited.add(downstreamNode);
-						search(downstreamNode, pg.getDownstreamNeighbors(downstreamNode));
-					}
+		// 从每个反应沿端口追溯到最近的上游反应，包含没有源节点的环形分量。
+		for (const node of pg.getNodes()) {
+			if (!(node instanceof type)) continue;
+			this.addNode(node);
+			const pending = new Set(pg.getUpstreamNeighbors(node));
+			for (const source of pending) {
+				if (source instanceof type) {
+					this.addEdge(source, node);
 				} else {
-					// Look further downstream for neighbors that match the type.
-					search(upstreamNode, pg.getDownstreamNeighbors(downstreamNode));
-				}
-			}
-		};
-
-		for (const node of startNodes) {
-			if (node instanceof type) {
-				this.addNode(node);
-				search(node, pg.getDownstreamNeighbors(node));
-			} else {
-				// Look further upstream for start nodes that match the type.
-				for (const newStartNode of pg.getDownstreamNeighbors(node)) {
-					if (!visited.has(newStartNode)) {
-						startNodes.add(newStartNode);
-					}
+					for (const upstream of pg.getUpstreamNeighbors(source)) pending.add(upstream);
 				}
 			}
 		}
@@ -403,47 +405,34 @@ export class SortablePrecedenceGraph<T extends Sortable<number>> extends Precede
 	 * has one or more cycles.
 	 */
 	updatePriorities(destructive = false, spacing = 100): boolean {
-		// This implements Kahn's algorithm
-		const start: T[] = [];
-		let graph: Map<T, Set<T>>;
-		let count = 0;
-		if (!destructive) {
-			graph = new Map();
-			/* Duplicate the map */
-			for (const [v, e] of this.adjacencyMap) {
-				graph.set(v, new Set(e));
-			}
-		} else {
-			graph = this.adjacencyMap;
-		}
-
-		/* Populate start set */
-		for (const [v, e] of this.adjacencyMap) {
-			if (e == null || e.size === 0) {
-				start.push(v); // start nodes have no dependencies
-				graph.delete(v);
+		// Kahn 排序。一次建立反向索引，每条边只在其上游出队时处理一次。
+		const order: T[] = [];
+		const remaining = new Map<T, number>();
+		const downstream = new Map<T, T[]>();
+		for (const [node, sources] of this.adjacencyMap) {
+			if (sources.size === 0) order.push(node);
+			remaining.set(node, sources.size);
+			for (const source of sources) {
+				const targets = downstream.get(source);
+				if (targets) targets.push(node);
+				else downstream.set(source, [node]);
 			}
 		}
-		/* Sort reactions */
-		for (let n: T | undefined; (n = start.shift()) != null; count += spacing) {
-			n.setPriority(count);
-			// for each node v with an edge e from n to v do
-			for (const [v, e] of graph) {
-				if (e.has(n)) {
-					// v depends on n
-					e.delete(n);
-				}
-				if (e.size === 0) {
-					start.push(v);
-					graph.delete(v);
-				}
+		for (const source of order) {
+			for (const target of downstream.get(source) ?? []) {
+				const count = (remaining.get(target) ?? 0) - 1;
+				remaining.set(target, count);
+				if (count === 0) order.push(target);
 			}
 		}
-		if (graph.size !== 0) {
-			return false; // cycle detected
-		} else {
-			return true;
+		if (order.length !== this.adjacencyMap.size) return false;
+		for (const [index, node] of order.entries()) node.setPriority(index * spacing);
+		if (destructive) {
+			this.adjacencyMap.clear();
+			this.downstreamMap.clear();
+			this.numberOfEdges = 0;
 		}
+		return true;
 	}
 }
 

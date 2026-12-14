@@ -7,7 +7,7 @@
  */
 
 import { createId } from "@paralleldrive/cuid2";
-import { Action, Dummy, SchedulableAction, Shutdown, Startup } from "./action";
+import { Action, Dummy, FederatePortAction, SchedulableAction, Shutdown, Startup } from "./action";
 import { Bank } from "./bank";
 import { Component } from "./component";
 import { TaggedEvent } from "./event";
@@ -41,6 +41,7 @@ export enum CanConnectResult {
 	DESTINATION_OCCUPIED = "Destination port is already occupied.",
 	DOWNSTREAM_WRITE_CONFLICT = "Write conflict: port is already occupied.",
 	NOT_IN_SCOPE = "Source and destination ports are not in scope.",
+	UNDECLARED_PORT = "Mutation 只能操作已声明的端口或由它创建的子实例端口",
 	RT_CONNECTION_OUTSIDE_CONTAINER = "New connection is outside of container.",
 	RT_DIRECT_FEED_THROUGH = "New connection introduces direct feed through.",
 	RT_CYCLE = "New connection introduces cycle.",
@@ -149,6 +150,7 @@ export abstract class Reactor extends Component {
 	 * container.
 	 */
 	private _runtime!: Runtime;
+	private readonly _creator?: Mutation<Variable[]>;
 
 	/**
 	 * Index that specifies the location of the reactor instance in a bank,
@@ -167,15 +169,7 @@ export abstract class Reactor extends Component {
 		return this._bankIndex;
 	}
 
-	/**
-	 * This graph has some overlap with the reactors dependency graph, but is
-	 * different in two respects:
-	 * - transitive dependencies between ports have been collapsed; and
-	 * - it incorporates the causality interfaces of all contained reactors.
-	 * It thereby carries enough information to find out whether adding a new
-	 * connection at runtime could result in a cyclic dependency, _without_
-	 * having to consult other reactors.
-	 */
+	/** 本层的端口连接与反应的输入到输出依赖。声明次序仅参与调度图。 */
 	private readonly _causalityGraph = new PrecedenceGraph<Port<unknown>>();
 
 	/**
@@ -252,6 +246,12 @@ export abstract class Reactor extends Component {
 		if (component._isRegistered()) {
 			throw new Error(`Unable to register ${component._getFullyQualifiedName()} as it already has a container.`);
 		}
+		if (this._runtime?.isRunning() && !this._runtime.assembling.has(this)) {
+			if (!(component instanceof Reactor) || this._runtime.currentMutation?.parent !== this) {
+				throw new Error("运行中只能由容器的 Mutation 创建子反应器");
+			}
+			if (this.shutdown.isPresent() || this._isDetached()) throw new Error("容器已进入离场流程");
+		}
 		// Only add key if the component isn't a self-reference
 		// and isn't already registered.
 		if (component !== this && !this._keyChain.has(component)) {
@@ -271,7 +271,15 @@ export abstract class Reactor extends Component {
 	 */
 	private _deleteConnections(reactor: Reactor): void {
 		for (const port of reactor._findOwnPorts()) {
+			// 先解除实际接收关系，此时父级仍持有访问子端口的密钥。
+			if (port instanceof IOPort) {
+				for (const source of this._dependencyGraph.getUpstreamNeighbors(port)) {
+					if (source instanceof IOPort) this._uncheckedDisconnect(source, port);
+				}
+				this._uncheckedDisconnect(port);
+			}
 			this._dependencyGraph.removeNode(port);
+			this._causalityGraph.removeNode(port);
 		}
 	}
 
@@ -281,7 +289,19 @@ export abstract class Reactor extends Component {
 	 * collection.
 	 */
 	protected _unplug(): void {
+		for (const reaction of this._getReactionsAndMutations()) reaction.active = false;
 		this._getContainer()._deregister(this, this._key);
+	}
+
+	protected static _finishDeletions(reactors: Set<Reactor>): void {
+		// 算法 13：清理叶节点时，其容器及端口密钥仍然有效。
+		for (const reactor of Array.from(reactors).reverse()) reactor._unplug();
+	}
+
+	/** 离场后，已保存的端口与外部回调仍可能引用原实例。 */
+	public _isDetached(): boolean {
+		const parent = this._getContainer();
+		return parent !== this && !parent._keyChain.has(this);
 	}
 
 	/**
@@ -291,16 +311,9 @@ export abstract class Reactor extends Component {
 	 * @param key
 	 */
 	public _deregister(reactor: Reactor, key: symbol): void {
-		let found: boolean = false;
-		for (const v of this._keyChain.values()) {
-			if (v === key) {
-				found = true;
-				break;
-			}
-		}
-		if (found ?? false) {
-			this._keyChain.delete(reactor);
+		if (this._keyChain.get(reactor) === key) {
 			this._deleteConnections(reactor);
+			this._keyChain.delete(reactor);
 		} else {
 			console.log(`Unable to deregister reactor: ${reactor._getFullyQualifiedName()}`);
 		}
@@ -349,11 +362,12 @@ export abstract class Reactor extends Component {
 	 * reactor and the component, with at most one level of indirection.
 	 */
 	public _getKey(component: Trigger, key?: symbol): symbol | undefined {
+		if (this._isDetached()) return undefined;
 		if (component._isContainedBy(this) || this._key === key) {
 			return this._keyChain.get(component);
 		} else if (!(component instanceof Action) && component._isContainedByContainerOf(this)) {
 			const owner = component.getContainer();
-			if (owner !== null) {
+			if (this._keyChain.has(owner)) {
 				return owner._getKey(component, this._keyChain.get(owner));
 			}
 		}
@@ -370,10 +384,9 @@ export abstract class Reactor extends Component {
 	 * contains.
 	 */
 	private _delete(): void {
-		// console.log("Marking for deletion: " + this._getFullyQualifiedName())
+		if (this.shutdown.isPresent() || this._isDetached()) return;
 		this._runtime.delete(this);
 		this.shutdown.update(new TaggedEvent(this.shutdown, this.util.getCurrentTag(), null));
-		// this._findOwnReactors().forEach(r => r._delete())
 	}
 
 	/**
@@ -434,6 +447,9 @@ export abstract class Reactor extends Component {
 		 * @param reactor
 		 */
 		public delete(reactor: Reactor): void {
+			if (this.reactor._runtime.currentMutation?.parent !== this.reactor)
+				throw new Error("删除操作需要在 Mutation 内执行");
+			if (!reactor._isContainedBy(this.reactor)) throw new Error("只能删除当前容器的直接子反应器");
 			reactor._delete();
 		}
 	};
@@ -467,6 +483,10 @@ export abstract class Reactor extends Component {
 		}
 
 		this._linkToRuntimeObject();
+		if (this._runtime?.isRunning()) {
+			this._creator = this._runtime.currentMutation;
+			this._runtime.assembling.add(this);
+		}
 		this.shutdown = new Shutdown(this);
 		this.startup = new Startup(this);
 		this.__dummy = new Dummy(this);
@@ -484,22 +504,10 @@ export abstract class Reactor extends Component {
 		// is inaccessible for the top-level reactor (it is created after this constructor returns).
 		const self = this as Reactor;
 		this.addMutation([this.shutdown], [], function (this) {
-			self._findOwnReactors().forEach((r) => {
+			self._getOwnReactors().forEach((r) => {
 				r._delete();
 			});
 		});
-
-		// If this reactor was created at runtime, simply set the priority of
-		// the default to the priority of from the last mutation of its
-		// container plus one. Subsequent reactions and mutations that are added
-		// will get a priority relative to this one.
-		// FIXME: If any of the assigned priorities is larger than any downstream
-		// reaction, then the priorities of those downstream reactions must be
-		// increased.
-		if (!(this instanceof App) && this._runtime.isRunning()) {
-			const toDependOn = this._getContainer()._getLastMutation();
-			if (toDependOn != null) this._mutations[0].setPriority(toDependOn.getPriority() + 1);
-		}
 	}
 
 	protected _initializeReactionScope(): void {
@@ -547,16 +555,14 @@ export abstract class Reactor extends Component {
 	}
 
 	private _recordDeps<T extends Variable[]>(reaction: Reaction<T>): void {
-		// Add a dependency on the previous reaction or mutation, if it exists.
-		const prev = this._getLastReactionOrMutation();
-		if (prev != null) {
-			this._dependencyGraph.addEdge(prev, reaction as unknown as Reaction<Variable[]>);
+		// 同一容器内所有 mutation 先于普通 reaction，各自按声明顺序执行。
+		const node = reaction as unknown as Reaction<Variable[]>;
+		const prev = reaction instanceof Mutation ? this._getLastMutation() : this._getLastReactionOrMutation();
+		if (prev) this._dependencyGraph.addEdge(prev, node);
+		if (reaction instanceof Mutation && this._reactions.length > 0) {
+			this._dependencyGraph.addEdge(node, this._reactions[0]);
 		}
-
-		// FIXME: Add a dependency on the last mutation that the owner of this reactor
-		// has. How do we know that it is the last? We have a "lastCaller" problem here.
-		// Probably better to solve this at the level of the dependency graph with a function
-		// that allows for a link to be updated.
+		if (this._runtime?.isRunning()) this._runtime.topologyChanged();
 
 		// Set up the triggers.
 		for (const t of reaction.trigs) {
@@ -601,17 +607,14 @@ export abstract class Reactor extends Component {
 			}
 		}
 
-		const sources = new Set<Port<unknown>>();
 		const effects = new Set<Port<unknown>>();
 
-		for (const a of reaction.args) {
+		for (const a of reaction.args.flat()) {
 			if (a instanceof IOPort) {
 				this._dependencyGraph.addEdge(a, reaction as unknown as Reaction<Variable[]>);
-				sources.add(a);
 			} else if (a instanceof MultiPort) {
 				a.channels().forEach((channel) => {
 					this._dependencyGraph.addEdge(channel, reaction as unknown as Reaction<Variable[]>);
-					sources.add(channel);
 				});
 			} else if (a instanceof CalleePort) {
 				this._dependencyGraph.addEdge(reaction as unknown as Reaction<Variable[]>, a);
@@ -633,11 +636,10 @@ export abstract class Reactor extends Component {
 				});
 			}
 		}
-		// Make effects dependent on sources.
-		for (const effect of effects) {
-			for (const source of sources) {
-				this._causalityGraph.addEdge(source, effect);
-			}
+		// 触发端口即使没有传入反应函数，也会影响本次输出。
+		for (const source of this._dependencyGraph.getUpstreamNeighbors(node)) {
+			if (!(source instanceof Port)) continue;
+			for (const effect of effects) this._causalityGraph.addEdge(source, effect);
 		}
 	}
 
@@ -714,6 +716,7 @@ export abstract class Reactor extends Component {
 			Log.globalLogger.warn("Deadline violation occurred!");
 		},
 	): void {
+		this._assertAssembling();
 		const calleePorts = trigs.filter((trig) => trig instanceof CalleePort);
 
 		if (calleePorts.length > 0) {
@@ -730,19 +733,12 @@ export abstract class Reactor extends Component {
 			// This lets the first caller depend on it.
 			port.getManager(this._getKey(port)).setLastCaller(this._getLastReactionOrMutation());
 			this._reactions.push(procedure as unknown as Procedure<Variable[]>);
-			// FIXME: set priority manually if this happens at runtime.
 		} else {
 			// This is an ordinary reaction.
 			const reaction = new Reaction(this, this._reactionScope, trigs, args, react, deadline, late);
-			// Stage it directly if it to be triggered immediately.
-			if (reaction.isTriggeredImmediately()) {
-				this._runtime.stage(reaction as unknown as Reaction<Variable[]>);
-				// FIXME: if we're already running, then we need to set the priority as well.
-			}
 			reaction.active = true;
 			this._recordDeps(reaction);
 			this._reactions.push(reaction as unknown as Reaction<Variable[]>);
-			// FIXME: set priority manually if this happens at runtime.
 		}
 	}
 
@@ -755,21 +751,37 @@ export abstract class Reactor extends Component {
 			Log.globalLogger.warn("Deadline violation occurred!");
 		},
 	): void {
+		this._assertAssembling();
 		const mutation = new Mutation(this, this._mutationScope, trigs, args, react, deadline, late);
-		// Stage it directly if it to be triggered immediately.
-		if (mutation.isTriggeredImmediately()) {
-			this._runtime.stage(mutation as unknown as Mutation<Variable[]>);
-		}
 		mutation.active = true;
 		this._recordDeps(mutation);
 		this._mutations.push(mutation as unknown as Mutation<Variable[]>);
 	}
 
-	private _addHierarchicalDependencies(): void {
+	/** 算法 5：先为本次装配的所有实例发布初始触发器，再按反应图执行。 */
+	protected static _publishStartup(reactors: Set<Reactor>, tag: Tag): void {
+		for (const reactor of reactors) {
+			for (const child of reactor._getOwnReactors()) reactors.add(child);
+			reactor.startup.update(new TaggedEvent(reactor.startup, tag, null));
+			for (const component of reactor._keyChain.keys()) {
+				if (component instanceof Timer && component.offset.isZero()) {
+					component.update(new TaggedEvent(component, tag, tag));
+				}
+			}
+		}
+	}
+
+	private _assertAssembling(): void {
+		if (this._runtime?.isRunning() && !this._runtime.assembling.has(this)) {
+			throw new Error("反应只能在实例装配时声明");
+		}
+	}
+
+	private _addHierarchicalDependencies(graph: PrecedenceGraph<Port<unknown> | Reaction<Variable[]>>): void {
 		const dependent = this._getFirstReactionOrMutation();
 		const toDependOn = this._getContainer()._getLastMutation();
 		if (dependent != null && toDependOn != null && this._getContainer() !== this) {
-			this._dependencyGraph.addEdge(toDependOn, dependent); // FIXME: this assumes there is always at least one mutation.
+			graph.addEdge(toDependOn, dependent);
 		}
 	}
 
@@ -818,20 +830,16 @@ export abstract class Reactor extends Component {
 	protected _getPrecedenceGraph(depth = -1): PrecedenceGraph<Port<unknown> | Reaction<Variable[]>> {
 		const graph = new PrecedenceGraph<Port<unknown> | Reaction<Variable[]>>();
 
-		this._addHierarchicalDependencies();
-		this._addRPCDependencies();
-
-		graph.addAll(this._dependencyGraph);
-
-		if (depth > 0 || depth < 0) {
-			if (depth > 0) {
-				depth--;
+		// 每个局部图只合并一次，避免沿所有祖先反复复制整棵子树。
+		const collect = (reactor: Reactor, remaining: number): void => {
+			reactor._addHierarchicalDependencies(graph);
+			reactor._addRPCDependencies();
+			graph.addAll(reactor._dependencyGraph);
+			if (remaining !== 0) {
+				for (const child of reactor._getOwnReactors()) collect(child, remaining - 1);
 			}
-			for (const r of this._getOwnReactors()) {
-				graph.addAll(r._getPrecedenceGraph(depth));
-			}
-		}
-
+		};
+		collect(this, depth);
 		return graph;
 	}
 
@@ -988,102 +996,49 @@ export abstract class Reactor extends Component {
 	 * @param dst The end point of a new connection.
 	 */
 	public canConnect<R, S extends R>(src: IOPort<S>, dst: IOPort<R>): CanConnectResult {
-		// Immediate rule out trivial self loops.
-		if (src === dst) {
-			return CanConnectResult.SELF_LOOP;
-		}
-
-		// Check the race condition
-		//   - between reactors and reactions (NOTE: check also needs to happen
-		//     in addReaction)
-		const deps = this._dependencyGraph.getUpstreamNeighbors(dst); // FIXME this will change with multiplex ports
-		if (deps !== undefined && deps.size > 0) {
-			return CanConnectResult.DESTINATION_OCCUPIED;
-		}
-
-		if (!this._runtime.isRunning()) {
-			// console.log("Connecting before running")
-			// Validate connections between callers and callees.
-			// Additional checks for regular ports.
-
-			// console.log("IOPort")
-			// Rule out write conflicts.
-			//   - (between reactors)
-			if (this._dependencyGraph.getDownstreamNeighbors(dst).size > 0) {
-				return CanConnectResult.DOWNSTREAM_WRITE_CONFLICT;
-			}
-
-			if (!this._isInScope(src, dst)) {
-				return CanConnectResult.NOT_IN_SCOPE;
-			}
-			return CanConnectResult.SUCCESS;
-		} else {
-			// Attempt to make a connection while executing.
-			// Check the local dependency graph to figure out whether this change
-			// introduces zero-delay feedback.
-			// console.log("Runtime connect.")
-
-			// check if the connection is outside of container
-			if (src instanceof OutPort && dst instanceof InPort && src._isContainedBy(this) && dst._isContainedBy(this)) {
-				return CanConnectResult.RT_CONNECTION_OUTSIDE_CONTAINER;
-			}
-
-			/**
-			 * TODO (axmmisaka): The following code is commented for multiple reasons:
-			 * The causality interface check is not fully implemented so new checks are failing
-			 * Second, direct feedthrough itself would not cause any problem *per se*.
-			 * To ensure there is no cycle, the safest way is to check against the global dependency graph.
-			 */
-
-			let app = this as Reactor;
-			while (app._getContainer() !== app) {
-				app = app._getContainer();
-			}
-			const graph = app._getPrecedenceGraph();
-			graph.addEdge(src, dst);
-			if (graph.hasCycle()) {
-				return CanConnectResult.RT_CYCLE;
-			}
-
-			return CanConnectResult.SUCCESS;
-		}
+		return this._checkConnections([[src, dst]]);
 	}
 
-	private _isInScope(src: IOPort<unknown>, dst?: IOPort<unknown>): boolean {
-		// Assure that the general scoping and connection rules are adhered to.
-		if (src instanceof OutPort) {
-			if (dst instanceof InPort) {
-				// OUT to IN
-				if (src._isContainedByContainerOf(this) && dst._isContainedByContainerOf(this)) {
-					return true;
-				} else {
-					return false;
-				}
-			} else {
-				// OUT to OUT
-				if (src._isContainedByContainerOf(this) && (dst === undefined || dst._isContainedBy(this))) {
-					return true;
-				} else {
-					return false;
-				}
-			}
-		} else {
-			if (dst instanceof InPort) {
-				// IN to IN
-				if (src._isContainedBy(this) && dst._isContainedByContainerOf(this)) {
-					return true;
-				} else {
-					return false;
-				}
-			} else {
-				// IN to OUT
-				if (src._isContainedBy(this) && dst !== undefined && dst._isContainedBy(this)) {
-					return true;
-				} else {
-					return false;
-				}
-			}
+	private _checkConnections(connections: [IOPort<unknown>, IOPort<unknown>][]): CanConnectResult {
+		const dynamic = this._runtime.isRunning() && !this._runtime.assembling.has(this);
+		const targets = new Set<IOPort<unknown>>();
+		for (const [src, dst] of connections) {
+			if (src === dst) return CanConnectResult.SELF_LOOP;
+			if (!this._isInScope(src, dst)) return CanConnectResult.NOT_IN_SCOPE;
+			if (targets.has(dst) || this._dependencyGraph.getUpstreamNeighbors(dst).size)
+				return CanConnectResult.DESTINATION_OCCUPIED;
+			targets.add(dst);
+			if (dynamic && (!this._mayRewire(src) || !this._mayRewire(dst))) return CanConnectResult.UNDECLARED_PORT;
 		}
+		if (!this._runtime.isRunning()) return CanConnectResult.SUCCESS;
+		// 新实例的构造器接线定义初始接口，已装配的容器须保持原接口。
+		if (dynamic && this._changesCausality(connections)) return CanConnectResult.RT_DIRECT_FEED_THROUGH;
+		let app: Reactor = this;
+		while (app._getContainer() !== app) app = app._getContainer();
+		const graph = app._getPrecedenceGraph();
+		return graph.wouldCreateCycle(connections) ? CanConnectResult.RT_CYCLE : CanConnectResult.SUCCESS;
+	}
+
+	private _isInScope(src: IOPort<unknown>, dst: IOPort<unknown>): boolean {
+		return (
+			!src.getContainer()._isDetached() &&
+			!dst.getContainer()._isDetached() &&
+			this._isUpstream(src) &&
+			this._isDownstream(dst) &&
+			!(src instanceof InPort && dst instanceof OutPort)
+		);
+	}
+
+	private _mayRewire(port: IOPort<unknown>): boolean {
+		const mutation = this._runtime.currentMutation;
+		if (!mutation || mutation.parent !== this) return false;
+		if (port.getContainer()._creator === mutation) return true;
+		return [...mutation.trigs, ...mutation.args].flat().some((arg) => {
+			if (arg instanceof ConnectablePort || arg instanceof WritablePort) return arg.getPort() === port;
+			if (arg instanceof MultiPort) return arg.channels().includes(port);
+			if (arg instanceof WritableMultiPort) return arg.getPorts().includes(port);
+			return arg === port;
+		});
 	}
 
 	/**
@@ -1096,13 +1051,11 @@ export abstract class Reactor extends Component {
 		Log.debug(this, () => `connecting ${src} and ${dst}`);
 		// Add dependency implied by connection to local graph.
 		this._dependencyGraph.addEdge(src, dst);
+		this._causalityGraph.addEdge(src, dst);
 		// Register receiver for value propagation.
 		const writer = dst.asWritable(this._getKey(dst));
 		src.getManager(this._getKey(src)).addReceiver(writer as unknown as WritablePort<S>);
-		const val = src.get();
-		if (this._runtime.isRunning() && val !== undefined) {
-			writer.set(val);
-		}
+		if (this._runtime.isRunning()) this._runtime.topologyChanged();
 	}
 
 	/**
@@ -1137,35 +1090,12 @@ export abstract class Reactor extends Component {
 		dest: Array<MultiPort<R> | IOPort<R>>,
 		repeatLeft: boolean,
 	): void {
-		const leftPorts = new Array<IOPort<S>>(0);
-		const rightPorts = new Array<IOPort<R>>(0);
-
-		// TODO(hokeun): Check if the multiport's container is Bank when Bank is implemented.
-		src.forEach((port) => {
-			if (port instanceof MultiPort) {
-				port.channels().forEach((singlePort) => {
-					leftPorts.push(singlePort);
-				});
-			} else if (port instanceof IOPort) {
-				leftPorts.push(port);
-			}
-		});
-
-		dest.forEach((port) => {
-			if (port instanceof MultiPort) {
-				port.channels().forEach((singlePort) => {
-					rightPorts.push(singlePort);
-				});
-			} else if (port instanceof IOPort) {
-				rightPorts.push(port);
-			}
-		});
-
-		if (repeatLeft) {
-			const leftPortsSize = leftPorts.length;
-			for (let i = 0; leftPorts.length < rightPorts.length; i++) {
-				leftPorts.push(leftPorts[i % leftPortsSize]);
-			}
+		const channels = <T>(port: MultiPort<T> | IOPort<T>) => (port instanceof MultiPort ? port.channels() : [port]);
+		const leftPorts = src.flatMap(channels<S>);
+		const rightPorts = dest.flatMap(channels<R>);
+		if (repeatLeft && leftPorts.length > 0) {
+			const width = leftPorts.length;
+			for (let i = width; i < rightPorts.length; i++) leftPorts.push(leftPorts[i % width]);
 		}
 
 		if (leftPorts.length < rightPorts.length) {
@@ -1174,20 +1104,11 @@ export abstract class Reactor extends Component {
 			Log.warn(null, () => "There are more left ports than right ports. ", "Not all ports will be connected!");
 		}
 
-		for (let i = 0; i < leftPorts.length && i < rightPorts.length; i++) {
-			const canConnectResult = this.canConnect(leftPorts[i], rightPorts[i]);
-			if (canConnectResult !== CanConnectResult.SUCCESS) {
-				throw new Error(
-					`ERROR connecting ${leftPorts[i]} 
-                    to ${rightPorts[i]} 
-                    in multiple connections from ${src} 
-                    to ${dest}`,
-				);
-			}
-		}
-		for (let i = 0; i < leftPorts.length && i < rightPorts.length; i++) {
-			this._uncheckedConnect(leftPorts[i], rightPorts[i]);
-		}
+		const connections: [IOPort<S>, IOPort<R>][] = [];
+		for (let i = 0; i < leftPorts.length && i < rightPorts.length; i++) connections.push([leftPorts[i], rightPorts[i]]);
+		const result = this._checkConnections(connections);
+		if (result !== CanConnectResult.SUCCESS) throw new Error(result);
+		for (const [source, target] of connections) this._uncheckedConnect(source, target);
 	}
 
 	protected _connectCall<A extends T, R, T, S extends R>(src: CallerPort<A, R>, dst: CalleePort<T, S>): void {
@@ -1234,34 +1155,47 @@ export abstract class Reactor extends Component {
 	 * and the dependencies between them.
 	 */
 	protected _getCausalityInterface(): PrecedenceGraph<Port<unknown>> {
-		const ifGraph = this._causalityGraph;
-		// Find all the input and output ports that this reactor owns.
-
-		const inputs = this._findOwnInputs();
+		const graph = new PrecedenceGraph<Port<unknown>>();
 		const outputs = this._findOwnOutputs();
-		const visited = new Set();
-
-		const search = (output: OutPort<unknown>, nodes: Set<Port<unknown> | Reaction<Variable[]>>): void => {
-			for (const node of nodes) {
-				if (!visited.has(node)) {
-					visited.add(node);
-					if (node instanceof InPort && inputs.has(node as InPort<unknown>)) {
-						ifGraph.addEdge(node, output);
-					} else {
-						search(output, this._dependencyGraph.getUpstreamNeighbors(output));
-					}
-				}
-			}
-		};
-
-		// For each output, walk the graph and add dependencies to
-		// the inputs that are reachable.
+		if (!outputs.size || !this._findOwnInputs().size) return graph;
+		const ports = this._portGraph();
 		for (const output of outputs) {
-			search(output, this._dependencyGraph.getUpstreamNeighbors(output));
-			visited.clear();
+			for (const input of this._reachableInputs(ports, output)) graph.addEdge(input, output);
 		}
+		return graph;
+	}
 
-		return ifGraph;
+	private _portGraph(): PrecedenceGraph<Port<unknown>> {
+		const graph = new PrecedenceGraph<Port<unknown>>();
+		graph.addAll(this._causalityGraph);
+		for (const child of this._getOwnReactors()) graph.addAll(child._getCausalityInterface());
+		return graph;
+	}
+
+	private _reachableInputs(graph: PrecedenceGraph<Port<unknown>>, output: OutPort<unknown>): Set<Port<unknown>> {
+		const inputs = new Set<Port<unknown>>();
+		const visited = new Set<Port<unknown>>([output]);
+		for (const port of visited) {
+			for (const upstream of graph.getUpstreamNeighbors(port)) {
+				if (upstream instanceof InPort && upstream._isContainedBy(this)) inputs.add(upstream);
+				else visited.add(upstream);
+			}
+		}
+		return inputs;
+	}
+
+	/** Lohstroh 2020，算法 7、10。只在临时端口图中试接，避免失败时向下游发布事件。 */
+	private _changesCausality(connections: [IOPort<unknown>, IOPort<unknown>][]): boolean {
+		const outputs = this._findOwnOutputs();
+		if (!outputs.size || !this._findOwnInputs().size) return false;
+		const ports = this._portGraph();
+		const before = new Map([...outputs].map((output) => [output, this._reachableInputs(ports, output).size]));
+		for (const [src, dst] of connections) ports.addEdge(src, dst);
+		// 试接只会增加可达关系。
+		for (const output of outputs) {
+			if (this._reachableInputs(ports, output).size !== before.get(output)) return true;
+		}
+		return false;
 	}
 
 	private _findOwnCalleePorts(): Set<CalleePort<unknown, unknown>> {
@@ -1304,16 +1238,6 @@ export abstract class Reactor extends Component {
 		return outputs;
 	}
 
-	private _findOwnReactors(): Set<Reactor> {
-		const reactors = new Set<Reactor>();
-		for (const component of this._keyChain.keys()) {
-			if (component instanceof Reactor) {
-				reactors.add(component);
-			}
-		}
-		return reactors;
-	}
-
 	/**
 	 * Delete the connection between the source and destination nodes.
 	 * If the destination node is not specified, all connections from the source node to any other node are deleted.
@@ -1321,28 +1245,27 @@ export abstract class Reactor extends Component {
 	 * @param dst Destination port of connection to be disconnected. If undefined, disconnect all connections from the source port.
 	 */
 	protected _disconnect<R, S extends R>(src: IOPort<S>, dst?: IOPort<R>): void {
-		if ((!this._runtime.isRunning() && this._isInScope(src, dst)) || this._runtime.isRunning()) {
-			this._uncheckedDisconnect(src, dst);
-		} else {
-			throw new Error(`ERROR disconnecting ${src} to ${dst}`);
+		const targets = dst
+			? [dst]
+			: [...this._dependencyGraph.getDownstreamNeighbors(src)].filter((p) => p instanceof IOPort);
+		for (const target of targets) {
+			if (!this._isInScope(src, target)) throw new Error(CanConnectResult.NOT_IN_SCOPE);
+			if (this._runtime.isRunning() && (!this._mayRewire(src) || !this._mayRewire(target))) {
+				throw new Error(CanConnectResult.UNDECLARED_PORT);
+			}
 		}
+		this._uncheckedDisconnect(src, dst, true);
+		if (this._runtime.isRunning()) this._runtime.topologyChanged();
 	}
 
-	private _uncheckedDisconnect(src: IOPort<unknown>, dst?: IOPort<unknown>): void {
-		Log.debug(this, () => `disconnecting ${src} and ${dst}`);
-		if (dst instanceof IOPort) {
-			const writer = dst.asWritable(this._getKey(dst));
-			src.getManager(this._getKey(src)).delReceiver(writer);
-			this._dependencyGraph.removeEdge(src, dst);
-		} else {
-			const nodes = this._dependencyGraph.getDownstreamNeighbors(src);
-			for (const node of nodes) {
-				if (node instanceof IOPort) {
-					const writer = node.asWritable(this._getKey(node));
-					src.getManager(this._getKey(src)).delReceiver(writer);
-					this._dependencyGraph.removeEdge(src, node);
-				}
-			}
+	private _uncheckedDisconnect(src: IOPort<unknown>, dst?: IOPort<unknown>, retract = false): void {
+		const targets = dst ? [dst] : this._dependencyGraph.getDownstreamNeighbors(src);
+		for (const target of targets) {
+			if (!(target instanceof IOPort)) continue;
+			const writer = target.asWritable(this._getKey(target));
+			src.getManager(this._getKey(src)).delReceiver(writer, retract);
+			this._dependencyGraph.removeEdge(src, target);
+			this._causalityGraph.removeEdge(src, target);
 		}
 	}
 
@@ -1562,6 +1485,17 @@ export class CalleePort<A, R> extends Port<A> implements Read<A>, Write<R> {
 }
 
 class EventQueue extends PrioritySet<Tag> {
+	/** 保留同一动作的每次调度，按调用顺序占用同一时刻的后续微步。 */
+	public deferConflicts(event: TaggedEvent<unknown>): void {
+		let pending = this.peek();
+		while (pending && !pending.tag.time.isLaterThan(event.tag.time)) {
+			if (pending.trigger === event.trigger && pending.tag.isGreaterThanOrEqualTo(event.tag)) {
+				event.tag = pending.tag.getMicroStepsLater(1);
+			}
+			pending = pending.next as TaggedEvent<unknown> | undefined;
+		}
+	}
+
 	public push(event: TaggedEvent<unknown>): void {
 		super.push(event);
 	}
@@ -1576,6 +1510,17 @@ class EventQueue extends PrioritySet<Tag> {
 }
 
 class ReactionQueue extends PrioritySet<Priority> {
+	/** 优先级变更时重建链表，保留已触发的反应。 */
+	public reorder(): void {
+		const pending: Reaction<Variable[]>[] = [];
+		while (this.size()) {
+			const reaction = this.pop();
+			if (reaction.hasPendingTrigger()) pending.push(reaction);
+		}
+		pending.sort((a, b) => b.getPriority() - a.getPriority());
+		for (const reaction of pending) this.push(reaction);
+	}
+
 	public push(reaction: Reaction<Variable[]>): void {
 		super.push(reaction);
 	}
@@ -1595,6 +1540,9 @@ export interface Runtime {
 	initialize: (timer: Timer) => void;
 	schedule: (e: TaggedEvent<unknown>) => void;
 	delete: (r: Reactor) => void;
+	currentMutation?: Mutation<Variable[]>;
+	readonly assembling: Set<Reactor>;
+	topologyChanged: () => void;
 	isRunning: () => boolean;
 }
 interface UtilityFunctions {
@@ -1662,7 +1610,8 @@ export class App extends Reactor {
 	 * identifying all the terminated reactors that are to be removed
 	 * at the end of that execution step.
 	 */
-	private readonly _reactorsToRemove = [] as Reactor[];
+	private readonly _reactorsToRemove = new Set<Reactor>();
+	private _topologyChanged = false;
 
 	/**
 	 * Stores whether the current tag's reactions queue is empty.
@@ -1759,6 +1708,7 @@ export class App extends Reactor {
 	 */
 	private readonly __runtime: Runtime = new (class implements Runtime {
 		util: UtilityFunctions;
+		readonly assembling = new Set<Reactor>();
 
 		constructor(private readonly app: App) {
 			this.util = app.util;
@@ -1825,6 +1775,10 @@ export class App extends Reactor {
 		 * @param e Tagged event to push onto the event queue.
 		 */
 		public schedule(e: TaggedEvent<unknown>): void {
+			if (e.trigger.getContainer()._isDetached()) return;
+			if (e.trigger instanceof Action && !(e.trigger instanceof FederatePortAction) && !e.trigger.minInterArrival) {
+				this.app._eventQ.deferConflicts(e);
+			}
 			const head = this.app._eventQ.peek();
 
 			// Don't schedule events past the end of execution.
@@ -1850,7 +1804,11 @@ export class App extends Reactor {
 		 * @param r The reactor to be deleted.
 		 */
 		public delete(r: Reactor): void {
-			this.app._reactorsToRemove.push(r);
+			this.app._reactorsToRemove.add(r);
+		}
+
+		public topologyChanged(): void {
+			this.app._topologyChanged = true;
 		}
 	})(this);
 
@@ -2077,12 +2035,37 @@ export class App extends Reactor {
 		while (this._reactionQ.size() > 0) {
 			try {
 				r = this._reactionQ.pop();
-				r.doReact();
+				if (r instanceof Mutation) {
+					this.__runtime.currentMutation = r;
+					try {
+						r.doReact();
+						App._publishStartup(this.__runtime.assembling, this._currentTag);
+					} finally {
+						this.__runtime.currentMutation = undefined;
+						this.__runtime.assembling.clear();
+					}
+				} else {
+					r.doReact();
+				}
+				// 同一次 mutation 内的创建、接线、断线合并分析，下一反应必须看到新顺序。
+				if (this._topologyChanged) {
+					this._updateReactionPriorities();
+					this._reactionQ.reorder();
+					this._topologyChanged = false;
+				}
 			} catch (e) {
 				Log.error(this, () => `Exception occurred in reaction: ${r}: ${e}`);
 				// Allow errors in reactions to kill execution.
 				throw e;
 			}
+		}
+		// shutdown 可在本 tag 发出最后的输出。队列排空后才断线，并清掉子树的未来事件。
+		if (this._reactorsToRemove.size > 0) {
+			this._eventQ.removeIf(
+				(event) => event instanceof TaggedEvent && this._reactorsToRemove.has(event.trigger.getContainer()),
+			);
+			App._finishDeletions(this._reactorsToRemove);
+			this._reactorsToRemove.clear();
 		}
 		Log.globalLogger.debug("Finished handling all events at current time.");
 		return true;
@@ -2133,15 +2116,6 @@ export class App extends Reactor {
 				// Look at the next event on the queue.
 				nextEvent = this._eventQ.peek();
 			}
-
-			// // End of this execution step. Perform cleanup.
-			// while (this._reactorsToRemove.length > 0) {
-			//   // const r = this._reactorsToRemove.pop();
-			//   // FIXME: doing this for the entire model at the end of execution
-			//   // could be a pretty significant performance hit, so we probably
-			//   // don't want to do this
-			//   // r?._unplug() FIXME: visibility
-			// }
 
 			// Peek at the event queue to see whether we can process the next event
 			// or should give control back to the JS event loop.
@@ -2390,8 +2364,14 @@ export class App extends Reactor {
 
 		Log.globalLogger.debug("Initiating startup sequence.");
 
-		// Obtain the precedence graph, ensure it has no cycles,
-		// and assign a priority to each reaction in the graph.
+		this._updateReactionPriorities();
+		Log.info(
+			this,
+			() => `>>> Spent ${String(this._getPhysicalTime().subtract(initStart))} checking the precedence graph.`,
+		);
+	}
+
+	private _updateReactionPriorities(): void {
 		const apg = this._getPrecedenceGraph();
 
 		Log.debug(this, () => apg.toString());
@@ -2409,11 +2389,6 @@ export class App extends Reactor {
 		} else {
 			throw new Error("Cycle in reaction graph.");
 		}
-
-		Log.info(
-			this,
-			() => `>>> Spent ${String(this._getPhysicalTime().subtract(initStart))} checking the precedence graph.`,
-		);
 	}
 
 	/**
@@ -2434,10 +2409,13 @@ export class App extends Reactor {
 		// Mark the app as active, now that the start time is known.
 		this._active = true;
 
+		App._publishStartup(new Set([this]), this._currentTag);
+
 		// Schedule all timers created during the instantiation of this app.
 		this._timersToSchedule.forEach((timer) => {
 			this.__runtime.initialize(timer);
 		});
+		this._timersToSchedule.clear();
 
 		if (this._executionTimeout != null) {
 			this._endOfExecution = new Tag(this._startOfExecution.add(this._executionTimeout), 0);
@@ -2456,6 +2434,7 @@ export class App extends Reactor {
 		this._reactionsAtStartup.forEach((r) => {
 			this._reactionQ.push(r);
 		});
+		this._reactionsAtStartup.clear();
 	}
 
 	/**

@@ -85,12 +85,20 @@ interface IOPortManager<T> extends TriggerManager {
 	// eslint-disable-next-line @typescript-eslint/method-signature-style
 	addReceiver(port: WritablePort<T>): void;
 	// eslint-disable-next-line @typescript-eslint/method-signature-style
-	delReceiver(port: WritablePort<T>): void;
+	delReceiver(port: WritablePort<T>, retract: boolean): void;
 }
 
 export abstract class IOPort<T> extends Port<T> {
 	/** 类型标记：供 `Component` 识别端口，使它不必导入自己的子类。 */
 	readonly _isIOPort = true;
+
+	/** 输入只有一个写入源。换接时沿已传播的连接撤回本 tag 的值。 */
+	private retract(): void {
+		if (!this.isPresent()) return;
+		this.tag = undefined;
+		this.value = undefined;
+		for (const receiver of this.receivers) receiver.getPort().retract();
+	}
 
 	/**
 	 * Return the value set to this port. Return `Absent` if the connected
@@ -192,8 +200,8 @@ export abstract class IOPort<T> extends Port<T> {
 			}
 		}
 
-		delReceiver(port: WritablePort<T>): void {
-			this.port.receivers.delete(port);
+		delReceiver(port: WritablePort<T>, retract: boolean): void {
+			if (this.port.receivers.delete(port) && retract) port.getPort().retract();
 		}
 
 		addReaction(reaction: Reaction<Variable[]>): void {

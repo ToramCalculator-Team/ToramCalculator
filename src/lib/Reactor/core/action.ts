@@ -1,11 +1,9 @@
 import { TaggedEvent } from "./event";
 import type { Reactor } from "./reactor";
-import { Origin, Tag, TimeUnit, TimeValue } from "./time";
+import { Origin, Tag, TimeValue } from "./time";
 import { ScheduledTrigger, type TriggerManager } from "./trigger";
 import type { Absent, Read, Sched } from "./types";
 import { Log } from "./util";
-
-const defaultMIT = TimeValue.withUnits(1, TimeUnit.nsec); // FIXME
 
 export abstract class SchedulableAction<T> implements Sched<T> {
 	abstract get(): T | undefined;
@@ -26,7 +24,7 @@ export class Action<T> extends ScheduledTrigger<T> implements Read<T> {
 
 	readonly minDelay: TimeValue;
 
-	readonly minInterArrival: TimeValue = defaultMIT;
+	readonly minInterArrival?: TimeValue;
 
 	public get(): T | Absent {
 		if (this.isPresent()) {
@@ -54,6 +52,8 @@ export class Action<T> extends ScheduledTrigger<T> implements Read<T> {
 		get(): T | undefined {
 			return this.action.get();
 		}
+
+		private lastTag?: Tag;
 
 		constructor(private readonly action: Action<T>) {
 			super();
@@ -102,6 +102,16 @@ export class Action<T> extends ScheduledTrigger<T> implements Read<T> {
 				tag = intendedTag;
 			}
 
+			// 显式间隔按算法 2 的 Defer 策略约束连续调度，零间隔表示一个微步。
+			const spacing = this.action.minInterArrival;
+			if (spacing !== undefined && !(this.action instanceof FederatePortAction)) {
+				if (this.lastTag) {
+					const earliest = this.lastTag.getLaterTag(spacing);
+					if (tag.isSmallerThan(earliest)) tag = earliest;
+				}
+				this.lastTag = tag;
+			}
+
 			Log.debug(
 				this,
 				() => `Scheduling ${this.action.origin} action 
@@ -120,18 +130,18 @@ export class Action<T> extends ScheduledTrigger<T> implements Read<T> {
 	 * the current logical time (plus one microstep) is used as the offset.
 	 * @param minDelay Optional. Defaults to 0. Specifies the intrinsic delay of
 	 * any events resulting from scheduling this action.
-	 * @param minInterArrival Optional. Defaults to 1 nsec. Specifies the minimum
-	 * intrinsic delay between to occurrences of this action.
+	 * @param minInterArrival 连续调度的最小间隔。省略时允许按任意顺序安排不同到期时刻。
 	 */
 	constructor(
 		__container__: Reactor,
 		origin: Origin,
 		minDelay: TimeValue = TimeValue.secs(0),
-		minInterArrival: TimeValue = defaultMIT,
+		minInterArrival?: TimeValue,
 	) {
 		super(__container__);
 		this.origin = origin;
 		this.minDelay = minDelay;
+		this.minInterArrival = minInterArrival;
 	}
 
 	public toString(): string {

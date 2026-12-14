@@ -1,7 +1,7 @@
-import { Startup } from "./action";
 import type { PrioritySetElement } from "./queue";
-import { type MutationSandbox, type ReactionSandbox, type Reactor, Timer } from "./reactor";
+import type { MutationSandbox, ReactionSandbox, Reactor } from "./reactor";
 import { Tag, type TimeValue } from "./time";
+import { Trigger } from "./trigger";
 import type { ArgList, Sortable, Variable } from "./types";
 import { Log } from "./util";
 
@@ -70,13 +70,12 @@ export class Reaction<T extends Variable[]> implements Sortable<Priority>, Prior
 	 */
 	public active = false;
 
-	/**
-	 * Return true if this reaction is triggered immediately (by startup or a
-	 * timer with zero offset).
-	 */
-	isTriggeredImmediately(): boolean {
-		return (
-			this.trigs.filter((trig) => trig instanceof Startup || (trig instanceof Timer && trig.offset.isZero())).length > 0
+	/** 换接撤回输入后，检查是否仍有本 tag 的有效触发源。 */
+	hasPendingTrigger(): boolean {
+		return this.trigs.some((trigger) =>
+			Array.isArray(trigger)
+				? trigger.some((item) => item instanceof Trigger && item.isPresent())
+				: trigger instanceof Trigger && trigger.isPresent(),
 		);
 	}
 

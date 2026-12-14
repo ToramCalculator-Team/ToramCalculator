@@ -4,6 +4,7 @@ import { App, Parameter, Reactor } from "../core/reactor";
 import { State } from "../core/state";
 import { Origin, TimeValue } from "../core/time";
 import { Log } from "../core/util";
+import { Relay } from "./Relay";
 
 Log.setLevel(Log.LogLevel.INFO);
 class Ramp extends Reactor {
@@ -40,25 +41,20 @@ class Ramp extends Reactor {
 class Filter extends Reactor {
 	inp = new InPort<number>(this);
 
-	out = new OutPort<number>(this);
-
-	startPrime: Parameter<number>;
+	readonly next = new Relay<number>(this);
 
 	localPrimes: State<number[]>;
 
 	hasChild: State<boolean>;
 
-	constructor(parent: Reactor, startPrime: number, numberOfPrimes: number) {
+	constructor(parent: Reactor, numberOfPrimes: number) {
 		super(parent);
-		// console.log("Created filter with prime: " + prime)
-		// 输出新建筛选器及其质数的调试信息。
-		this.startPrime = new Parameter(startPrime);
 		this.localPrimes = new State([] as number[]);
 		this.hasChild = new State(false);
 		this.addMutation(
 			[this.inp],
-			[this.inp, this.writable(this.out), this.out.asConnectable(), this.startPrime, this.hasChild, this.localPrimes],
-			function (this, inp, outW, outC, prime, hasChild, localPrimes) {
+			[this.inp, this.writable(this.next.input), this.next.out.asConnectable(), this.hasChild, this.localPrimes],
+			function (this, inp, outW, outC, hasChild, localPrimes) {
 				const p = inp.get();
 				if (p !== undefined) {
 					const seen = localPrimes.get();
@@ -76,25 +72,12 @@ class Filter extends Reactor {
 							seen.push(p);
 							console.log(`Found new prime number ${p}`);
 						} else {
-							// Potential prime found.
-							// 找到可能的质数。
 							if (!hasChild.get()) {
-								const n = new Filter(this.getReactor(), p, numberOfPrimes);
-								// this.start(n)
-								// console.log("CREATING...")
-								// let x = this.create(Filter, [this.getReactor(), p])
-								// console.log("CREATED: " + x._getFullyQualifiedName())
-								// FIXME: weird hack. Maybe just accept writable ports as well?
-								// FIXME：此处使用了不寻常的变通方式；或许也可以直接接受可写端口？
-								this.connect(outC, n.inp.asConnectable());
-								// FIXME: this updates the dependency graph, but it doesn't redo the topological sort
-								// For a pipeline like this one, it is not necessary, but in general it is.
-								// Can we avoid redoing the entire sort?
-								// FIXME：此操作会更新依赖图，但不会重新执行拓扑排序。对此流水线无需重排，但一般情况下需要。能否避免每次都完整重排？
+								const child = new Filter(this.getReactor(), numberOfPrimes);
+								this.connect(outC, child.inp.asConnectable());
 								hasChild.set(true);
-							} else {
-								outW.set(p);
 							}
+							outW.set(p);
 						}
 					}
 				}
@@ -118,7 +101,7 @@ class Sieve extends App {
 	) {
 		super(timeout, keepAlive, fast, success, fail);
 		this.source = new Ramp(this, 100000, TimeValue.nsec(1));
-		this.filter = new Filter(this, 2, 1000);
+		this.filter = new Filter(this, 1000);
 		this._connect(this.source.value, this.filter.inp);
 	}
 }
