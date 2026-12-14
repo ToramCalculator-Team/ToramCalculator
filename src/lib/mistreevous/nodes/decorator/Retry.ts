@@ -4,14 +4,13 @@ import type { BehaviourTreeOptions } from "../../BehaviourTreeOptions";
 import { State } from "../../State";
 import type { Node } from "../Node";
 import { Decorator } from "./Decorator";
+import { assertIterationLimit } from "./IterationLimit";
 
 /**
- * A RETRY node.
- * The node has a single child which can have:
- * -- A number of iterations for which to repeat the child node.
- * -- An infinite repeat loop if neither an iteration count or a condition function is defined.
- * The RETRY node will stop and have a 'SUCCEEDED' state if its child is ever in a 'SUCCEEDED' state after an update.
- * The RETRY node will attempt to move on to the next iteration if its child is ever in a 'FAILED' state.
+ * 重试节点：子节点失败后立即开始下一次尝试，直到达到目标次数；没有给出次数时无限重试。
+ *
+ * 尝试之间没有间隔，一次更新内连续进行；间隔由循环体内的 wait 给出。
+ * 子节点保持运行时本节点保持运行，下次更新从这次尝试继续；子节点成功时本节点成功。
  */
 export class Retry extends Decorator {
 	/**
@@ -60,36 +59,32 @@ export class Retry extends Decorator {
 			this.setTargetAttemptCount();
 		}
 
-		// Do a check to see if we can attempt. If we can then this node will move into the 'RUNNING' state.
-		// If we cannot attempt then we have hit our target attempt count, which means that the node has succeeded.
-		if (this.canAttempt()) {
-			// This node is in the running state and can do its initial attempt.
+		for (let attempts = 0; this.canAttempt(); attempts++) {
+			assertIterationLimit(this.getType(), attempts);
+
+			// 先进入运行状态，子节点更新中守卫不满足时本节点才能被中止。
 			this.setState(State.RUNNING);
 
-			// We may have already completed an attempt, meaning that the child node will be in the FAILED state.
-			// If this is the case then we will have to reset the child node now.
+			// 上一次尝试已失败时，重置子节点开始新的尝试。
 			if (this.child.getState() === State.FAILED) {
 				this.child.reset();
 			}
 
-			// Update the child of this node.
 			this.child.update(agent);
 
-			// If the child moved into the SUCCEEDED state when we updated it then there is nothing left to do and this node has also succeeded.
-			// If it has moved into the FAILED state then we have completed the current attempt.
 			if (this.child.getState() === State.SUCCEEDED) {
-				// The child has succeeded, meaning that this node has succeeded.
 				this.setState(State.SUCCEEDED);
-
 				return;
-			} else if (this.child.getState() === State.FAILED) {
-				// We have completed an attempt.
-				this.currentAttemptCount += 1;
 			}
-		} else {
-			// This node is in the 'FAILED' state as we cannot iterate any more.
-			this.setState(State.FAILED);
+			if (this.child.getState() === State.RUNNING) {
+				return;
+			}
+
+			this.currentAttemptCount += 1;
 		}
+
+		// 已达到目标尝试次数。
+		this.setState(State.FAILED);
 	}
 
 	protected captureRuntimeState(): unknown {

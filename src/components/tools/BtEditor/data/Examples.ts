@@ -645,12 +645,15 @@ root [AttemptDance] {
 		category: "misc",
 		definition: `root {
     repeat {
-        selector {
-            sequence {
-                condition [IsSimulationRunning]
-                action [Say, "I have work to do!"]
+        sequence {
+            selector {
+                sequence {
+                    condition [IsSimulationRunning]
+                    action [Say, "I have work to do!"]
+                }
+                action [Relax]
             }
-            action [Relax]
+            wait [1000]
         }
     }
 }`,

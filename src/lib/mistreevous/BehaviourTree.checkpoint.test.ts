@@ -36,49 +36,70 @@ describe("BehaviourTree checkpoint", () => {
 	});
 
 	it("恢复 repeat 的迭代计数而不重新执行已完成迭代", () => {
+		let currentTimeMs = 0;
 		let calls = 0;
-		const definition = "root { repeat [3] { action [count] } }";
+		const definition = "root { repeat [3] { sequence { action [count] wait [10] } } }";
 		const createTree = () =>
-			new BehaviourTree(definition, {
-				count: () => {
-					calls += 1;
-					return State.SUCCEEDED;
+			new BehaviourTree(
+				definition,
+				{
+					count: () => {
+						calls += 1;
+						return State.SUCCEEDED;
+					},
 				},
-			});
+				{ getCurrentTimeMs: () => currentTimeMs },
+			);
 
 		const source = createTree();
 		source.step();
-		expect(calls).toBe(1);
+		currentTimeMs = 10;
+		source.step();
+		expect(calls).toBe(2);
 		const checkpoint = source.captureCheckpoint();
 
 		const restored = createTree();
 		restored.restoreCheckpoint(checkpoint);
+		currentTimeMs = 20;
 		restored.step();
-		restored.step();
+		expect(calls).toBe(3);
+		expect(restored.getState()).toBe(State.RUNNING);
+		currentTimeMs = 30;
 		restored.step();
 		expect(calls).toBe(3);
 		expect(restored.getState()).toBe(State.SUCCEEDED);
 	});
 
 	it("恢复 retry 的尝试计数", () => {
+		let currentTimeMs = 0;
 		let calls = 0;
-		const definition = "root { retry [2] { action [fail] } }";
+		const definition = "root { retry [2] { sequence { wait [10] action [fail] } } }";
 		const createTree = () =>
-			new BehaviourTree(definition, {
-				fail: () => {
-					calls += 1;
-					return State.FAILED;
+			new BehaviourTree(
+				definition,
+				{
+					fail: () => {
+						calls += 1;
+						return State.FAILED;
+					},
 				},
-			});
+				{ getCurrentTimeMs: () => currentTimeMs },
+			);
 
 		const source = createTree();
+		source.step();
+		currentTimeMs = 10;
 		source.step();
 		expect(calls).toBe(1);
 		const checkpoint = source.captureCheckpoint();
 
 		const restored = createTree();
 		restored.restoreCheckpoint(checkpoint);
+		currentTimeMs = 19;
 		restored.step();
+		expect(calls).toBe(1);
+		expect(restored.getState()).toBe(State.RUNNING);
+		currentTimeMs = 20;
 		restored.step();
 		expect(calls).toBe(2);
 		expect(restored.getState()).toBe(State.FAILED);

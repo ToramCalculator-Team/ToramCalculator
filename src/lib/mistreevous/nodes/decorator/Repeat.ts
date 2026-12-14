@@ -4,14 +4,13 @@ import type { BehaviourTreeOptions } from "../../BehaviourTreeOptions";
 import { State } from "../../State";
 import type { Node } from "../Node";
 import { Decorator } from "./Decorator";
+import { assertIterationLimit } from "./IterationLimit";
 
 /**
- * A REPEAT node.
- * The node has a single child which can have:
- * -- A number of iterations for which to repeat the child node.
- * -- An infinite repeat loop if neither an iteration count or a condition function is defined.
- * The REPEAT node will stop and have a 'FAILED' state if its child is ever in a 'FAILED' state after an update.
- * The REPEAT node will attempt to move on to the next iteration if its child is ever in a 'SUCCEEDED' state.
+ * 重复节点：子节点成功后立即开始下一次迭代，直到达到目标次数；没有给出次数时无限重复。
+ *
+ * 迭代之间没有间隔，一次更新内连续进行；间隔由循环体内的 wait 给出。
+ * 子节点保持运行时本节点保持运行，下次更新从这次迭代继续；子节点失败时本节点失败。
  */
 export class Repeat extends Decorator {
 	/**
@@ -60,36 +59,32 @@ export class Repeat extends Decorator {
 			this.setTargetIterationCount();
 		}
 
-		// Do a check to see if we can iterate. If we can then this node will move into the 'RUNNING' state.
-		// If we cannot iterate then we have hit our target iteration count, which means that the node has succeeded.
-		if (this.canIterate()) {
-			// This node is in the running state and can do its initial iteration.
+		for (let iterations = 0; this.canIterate(); iterations++) {
+			assertIterationLimit(this.getType(), iterations);
+
+			// 先进入运行状态，子节点更新中守卫不满足时本节点才能被中止。
 			this.setState(State.RUNNING);
 
-			// We may have already completed an iteration, meaning that the child node will be in the SUCCEEDED state.
-			// If this is the case then we will have to reset the child node now.
+			// 上一次迭代已完成时，重置子节点开始新的迭代。
 			if (this.child.getState() === State.SUCCEEDED) {
 				this.child.reset();
 			}
 
-			// Update the child of this node.
 			this.child.update(agent);
 
-			// If the child moved into the FAILED state when we updated it then there is nothing left to do and this node has also failed.
-			// If it has moved into the SUCCEEDED state then we have completed the current iteration.
 			if (this.child.getState() === State.FAILED) {
-				// The child has failed, meaning that this node has failed.
 				this.setState(State.FAILED);
-
 				return;
-			} else if (this.child.getState() === State.SUCCEEDED) {
-				// We have completed an iteration.
-				this.currentIterationCount += 1;
 			}
-		} else {
-			// This node is in the 'SUCCEEDED' state as we cannot iterate any more.
-			this.setState(State.SUCCEEDED);
+			if (this.child.getState() === State.RUNNING) {
+				return;
+			}
+
+			this.currentIterationCount += 1;
 		}
+
+		// 已达到目标迭代次数。
+		this.setState(State.SUCCEEDED);
 	}
 
 	protected captureRuntimeState(): unknown {
