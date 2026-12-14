@@ -1,6 +1,7 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { describe, expect, it, vi } from "vitest";
-import type { FrameLoopClockSnapshot } from "~/engine/core/FrameLoop/types";
+import { Scene } from "~/platform/render/babylon/runtime";
+import type { FrameLoopClockSnapshot } from "~/runtime/FrameLoop/types";
 import {
 	createWorldStateBuffer,
 	createWorldStateLayoutDescriptor,
@@ -11,8 +12,7 @@ import {
 	WorldStateReader,
 	WorldStateWriter,
 	worldStateStringId,
-} from "~/engine/core/thread/worldStateBuffer";
-import { Scene } from "~/platform/render/babylon/runtime";
+} from "~/runtime/thread/worldStateBuffer";
 import { createDefaultCharacterWorldResource } from "../resources/defaultCharacterResource";
 import { CommandHandler } from "./CommandHandler";
 import type { EntityFactory } from "./EntityFactory";

@@ -2,13 +2,12 @@ import { BehaviourTree } from "~/lib/mistreevous/BehaviourTree";
 import type { RootNodeDefinition } from "~/lib/mistreevous/BehaviourTreeDefinition";
 import type { BehaviourTreeOptions } from "~/lib/mistreevous/BehaviourTreeOptions";
 import { State } from "~/lib/mistreevous/State";
-import { createExecutionContext } from "../BehaviorTree/ExecutionContext";
+import { createExecutionContext } from "~/runtime/BehaviorTree/ExecutionContext";
 import type { MemberRuntime } from "../types";
 
 export type ControlBehaviorDefinition = string | RootNodeDefinition | RootNodeDefinition[];
 
 export interface ControlBehaviorRuntimeOptions {
-	getDeltaTimeMs: () => number;
 	getCurrentTimeMs: () => number;
 	resolveProperty: (path: string) => unknown;
 }
@@ -37,7 +36,6 @@ export class ControlBehaviorRuntime {
 
 	private createTreeOptions(): BehaviourTreeOptions {
 		return {
-			getDeltaTimeMs: this.options.getDeltaTimeMs,
 			getCurrentTimeMs: this.options.getCurrentTimeMs,
 			resolveProperty: this.options.resolveProperty,
 		};
@@ -51,7 +49,6 @@ export class ControlBehaviorRuntime {
 			agent,
 			agentOwner: {
 				getContext: () => this.context,
-				getDeltaTimeMs: () => this.options.getDeltaTimeMs(),
 				getCurrentTimeMs: () => this.options.getCurrentTimeMs(),
 			},
 		}).context;

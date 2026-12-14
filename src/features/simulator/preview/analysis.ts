@@ -1,4 +1,4 @@
-import type { EngineRunOutput, RunInputRecord } from "~/engine/core/runOutput";
+import type { EngineRunOutput, RunInputRecord } from "~/runtime/runOutput";
 import type { SimulationDesign } from "../data/simulationDesignSchema";
 
 export type SkillRunSummary = {

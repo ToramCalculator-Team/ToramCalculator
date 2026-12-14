@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { FrameLoopClockSnapshot } from "~/engine/core/FrameLoop/types";
+import type { FrameLoopClockSnapshot } from "~/runtime/FrameLoop/types";
 import {
 	createWorldStateBuffer,
 	createWorldStateLayoutDescriptor,
@@ -7,7 +7,7 @@ import {
 	WorldStateEntityType,
 	WorldStateReader,
 	WorldStateWriter,
-} from "~/engine/core/thread/worldStateBuffer";
+} from "~/runtime/thread/worldStateBuffer";
 import type { EntityRuntime } from "./entityTypes";
 import { RenderSyncSystem, sampleWorldStateMembers } from "./RenderSyncSystem";
 

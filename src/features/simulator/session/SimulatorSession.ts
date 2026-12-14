@@ -7,12 +7,12 @@
 import { fromActorRef } from "@xstate/solid";
 import { type Accessor, createMemo, createSignal, onCleanup } from "solid-js";
 import type { MovementStateSink } from "~/engine/controller/controllerInput";
-import type { EngineTelemetry } from "~/engine/core/thread/protocol";
-import type { SimulationRenderSource } from "~/engine/core/thread/RendererProtocol";
-import type { WorldStateSnapshot } from "~/engine/core/thread/worldStateBuffer";
-import { readTickStateRange, readTickStateSnapshot, type TickStateSnapshot } from "~/engine/core/tickStateHistory";
-import type { MemberSnapshot } from "~/engine/core/World/Member/Member";
 import { useSimulatorSessionActor, useSimulatorSessionRuntime } from "~/machines/AppActorContext";
+import type { MemberSnapshot } from "~/runtime/Member";
+import type { EngineTelemetry } from "~/runtime/thread/protocol";
+import type { SimulationRenderSource } from "~/runtime/thread/RendererProtocol";
+import type { WorldStateSnapshot } from "~/runtime/thread/worldStateBuffer";
+import { readTickStateRange, readTickStateSnapshot, type TickStateSnapshot } from "~/runtime/tickStateHistory";
 import type { SimulationDesign } from "../data/simulationDesignSchema";
 import { type DesignCopy, type DesignFieldDifference, diffDesignCopies } from "../edit/designCopy";
 import { analyzeRun, compareRuns, type RunComparison, type RunSummary } from "../preview/analysis";

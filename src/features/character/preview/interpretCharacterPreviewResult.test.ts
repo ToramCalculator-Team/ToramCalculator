@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { EngineRunOutput, RunInputRecord } from "~/engine/core/runOutput";
-import type { SimulationTaskResult } from "~/engine/core/simulationTask";
-import { memberControlInputId } from "~/engine/core/World/Member/memberControlInput";
+import { memberControlInputId } from "~/runtime/memberControlInput";
+import type { EngineRunOutput, RunInputRecord } from "~/runtime/runOutput";
+import type { SimulationTaskResult } from "~/runtime/simulationTask";
 import {
 	CHARACTER_PREVIEW_CANDIDATE_INPUT_KEY,
 	type CharacterPreviewPolicy,

@@ -1,9 +1,9 @@
 import type { BtKind, MemberType } from "@db/schema/enums";
 import type { AttributeSlotDeclarationData } from "@db/schema/jsons";
-import { validateSlotDeclarationPath } from "~/engine/core/World/Member/AttributeContainer/SchemaMerge";
-import { createBtRuntime } from "~/engine/core/World/Member/EffectBehavior/EffectBtRuntimeFactory";
+import { createBtRuntime } from "~/game/toramOnline/World/actors/Member/EffectBehavior/EffectBtContextFactory";
 import { validateDefinition } from "~/lib/mistreevous";
 import type { NodeArgument } from "~/lib/mistreevous/BehaviourTreeDefinition";
+import { validateSlotDeclarationPath } from "~/runtime/AttributeContainer/SchemaMerge";
 import type { MdslIntellisenseRegistry } from "../modes/mdslIntellisense";
 import { getRequiredParamCount } from "../modes/mdslIntellisense";
 import { getErrorMessage } from "../utils/errors";

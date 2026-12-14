@@ -4,9 +4,9 @@ import { PlayerWeaponWithRelationsSchema } from "@db/generated/repositories/play
 import { CharacterSchema, PlayerSchema } from "@db/generated/zod/index";
 import { describe, expect, it, vi } from "vitest";
 import { createActor, waitFor } from "xstate";
-import type { SimulationTaskResult } from "~/engine/core/simulationTask";
-import { memberControlInputId } from "~/engine/core/World/Member/memberControlInput";
 import { CHARACTER_PREVIEW_CANDIDATE_INPUT_KEY } from "~/features/character/preview/compileCharacterPreviewBehavior";
+import { memberControlInputId } from "~/runtime/memberControlInput";
+import type { SimulationTaskResult } from "~/runtime/simulationTask";
 import type { CharacterLiveSnapshot } from "../data/CharacterLiveModel";
 import type { CharacterAggregateIdentity, CharacterLiveAggregate } from "../data/characterAggregateQuery";
 import type {

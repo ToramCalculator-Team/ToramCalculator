@@ -31,7 +31,7 @@ import {
 } from "~/features/simulator/session/simulatorSessionMachine";
 import { useBootstrap } from "~/platform/bootstrap/BootstrapContext";
 import { getBootstrapValue } from "~/platform/bootstrap/context-standalone";
-import type { EngineService } from "~/engine/core/thread/EngineService";
+import type { EngineService } from "~/runtime/thread/EngineService";
 import {
 	createInterfaceStateMachine,
 	type InterfaceStateMachine,

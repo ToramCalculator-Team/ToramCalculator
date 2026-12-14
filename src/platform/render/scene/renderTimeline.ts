@@ -1,4 +1,4 @@
-import type { WorldStateSnapshot } from "~/engine/core/thread/worldStateBuffer";
+import type { WorldStateSnapshot } from "~/runtime/thread/worldStateBuffer";
 
 /** Window 和 Worker 通过 timeOrigin 坐标比较同一会话内的单调时间样本。 */
 export function monotonicEpochNowMs(): number {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FrameLoopClockSnapshot } from "~/engine/core/FrameLoop/types";
-import type { WorldStateSnapshot } from "~/engine/core/thread/worldStateBuffer";
+import type { FrameLoopClockSnapshot } from "~/runtime/FrameLoop/types";
+import type { WorldStateSnapshot } from "~/runtime/thread/worldStateBuffer";
 import { resolveRenderLogicalTime, resolveRenderStateSnapshot } from "./renderTimeline";
 
 function createSnapshot(

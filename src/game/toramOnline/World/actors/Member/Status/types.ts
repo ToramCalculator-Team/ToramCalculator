@@ -1,5 +1,3 @@
-import type { Checkpointable } from "~/runtime/Checkpoint";
-
 export type StatusType = string;
 
 // 状态实例
@@ -30,30 +28,6 @@ export interface StatusChangeEvent {
 }
 
 export type StatusChangeListener = (event: StatusChangeEvent) => void;
-
-export interface MutableStatusInstanceStore extends StatusInstanceStore, Checkpointable<StatusInstanceStoreCheckpoint> {
-	apply(instance: StatusInstance): void;
-	removeById(id: string): void;
-	removeByType(type: StatusType): void;
-	purgeExpired(currentTimeMs: number): void;
-	/** 设置状态变更监听器（每 store 至多一个；Member 构造后立即接入，后续覆盖 = 覆盖旧 handler）。 */
-	setChangeListener(listener: StatusChangeListener | null): void;
-}
-
-/**
- * 状态实例仓库接口。
- *
- * 说明：
- * - 这里承载的是“状态实例”，不是成员级 stat。
- * - 第一轮先冻结接口边界，具体实现会在后续状态系统迭代中补上。
- */
-export interface StatusInstanceStore {
-	list(): StatusInstance[];
-	getByType(type: StatusType): StatusInstance[];
-	hasStatus(type: StatusType): boolean;
-	getStatusRemaining(type: StatusType, currentTimeMs: number): number | null;
-	getStatusTags(currentTimeMs: number): string[];
-}
 
 /** StatusInstanceStore 检查点 */
 export interface StatusInstanceStoreCheckpoint {

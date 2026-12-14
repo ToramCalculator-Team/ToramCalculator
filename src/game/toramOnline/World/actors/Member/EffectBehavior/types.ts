@@ -1,9 +1,9 @@
-import type { ModifierSource, ModifierType } from "~/engine/core/AttributeContainer/AttributeContainerTypes";
-import type { RegisterOptions, ThresholdDirection } from "~/engine/core/AttributeContainer/AttributeThresholdSource";
-import type { NestedSchema, SchemaToAttrType } from "~/engine/core/AttributeContainer/SchemaTypes";
 import type { BehaviourTreeOptions } from "~/lib/mistreevous";
 import type { BehaviourTree } from "~/lib/mistreevous/BehaviourTree";
 import type { RootNodeDefinition } from "~/lib/mistreevous/BehaviourTreeDefinition";
+import type { ModifierSource, ModifierType } from "~/runtime/AttributeContainer/AttributeContainerTypes";
+import type { RegisterOptions, ThresholdDirection } from "~/runtime/AttributeContainer/AttributeThresholdSource";
+import type { NestedSchema, SchemaToAttrType } from "~/runtime/AttributeContainer/SchemaTypes";
 import type { MemberBaseNestedSchema } from "../MemberBaseSchema";
 import type { MemberEvent, MemberRuntime, MemberRuntimeServices } from "../types";
 

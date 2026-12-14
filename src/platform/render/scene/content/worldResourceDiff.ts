@@ -1,4 +1,4 @@
-import type { MemberStateName } from "~/engine/core/World/Member/runtime/State/MemberState";
+import type { MemberStateName } from "~/runtime/runtime/State/MemberState";
 import type {
 	CharacterAnimationClips,
 	StateAnimationEntry,

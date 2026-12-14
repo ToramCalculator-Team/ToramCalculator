@@ -1,8 +1,3 @@
-import type {
-	WorldStateLayoutDescriptor,
-	WorldStateMember,
-	WorldStateSnapshot,
-} from "~/engine/core/thread/worldStateBuffer";
 import {
 	Color3,
 	DynamicTexture,
@@ -12,6 +7,11 @@ import {
 	StandardMaterial,
 	type Vector3,
 } from "~/platform/render/babylon/runtime";
+import type {
+	WorldStateLayoutDescriptor,
+	WorldStateMember,
+	WorldStateSnapshot,
+} from "~/runtime/thread/worldStateBuffer";
 import { ATTRIBUTE_CHANGE_VISUALIZERS, type AttributeChange, collectAttributeChanges } from "./attributeChangeVisuals";
 import type { EntityRuntime } from "./entityTypes";
 

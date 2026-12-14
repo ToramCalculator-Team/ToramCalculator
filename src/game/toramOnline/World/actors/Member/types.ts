@@ -1,9 +1,8 @@
 import { z } from "zod/v4";
-import type { AttributeContainerCheckpoint } from "~/engine/core/AttributeContainer/AttributeContainerTypes";
-import type { ExpressionContext } from "~/engine/core/JSProcessor/types";
-import type { SimulationTickContext } from "~/engine/core/types";
-import type { ResolvedDamageEffect } from "~/game/toramOnline/service/Damage/types";
+import type { AttributeContainerCheckpoint } from "~/runtime/AttributeContainer/AttributeContainerTypes";
+import type { ExpressionContext } from "~/runtime/JSProcessor/types";
 import type { WorldCharacterSkill, WorldSkillVariant } from "../../ScenarioSchema";
+import type { ResolvedDamageEffect } from "../../service/Damage/types";
 import type { DamageAreaSpec } from "../Area/types";
 import type { EffectBtManagerCheckpoint } from "./EffectBehavior/types";
 import type { MemberFSMCheckpoint } from "./StateMachine/types";
@@ -70,7 +69,9 @@ interface MemberState {
 	};
 }
 
-export interface MemberRuntime extends MemberDefinition, MemberState, SimulationTickContext, Record<string, unknown> {}
+export interface MemberRuntime extends MemberDefinition, MemberState, Record<string, unknown> {
+	currentTimeMs: number;
+}
 
 /**
  * 成员运行时服务接口。

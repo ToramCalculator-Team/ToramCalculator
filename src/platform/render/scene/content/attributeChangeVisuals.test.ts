@@ -5,7 +5,7 @@ import {
 	WorldStateEntityType,
 	WorldStateReader,
 	WorldStateWriter,
-} from "~/engine/core/thread/worldStateBuffer";
+} from "~/runtime/thread/worldStateBuffer";
 import { resolveAttributeChangeAnimation } from "./AttributeChangeVisualSystem";
 import { collectAttributeChanges } from "./attributeChangeVisuals";
 

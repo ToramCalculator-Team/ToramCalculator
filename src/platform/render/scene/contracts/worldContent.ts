@@ -1,4 +1,4 @@
-import type { Vec3 } from "~/engine/core/thread/RendererProtocol";
+import type { Vec3 } from "~/runtime/thread/RendererProtocol";
 import type { RenderFrameStats } from "../renderFrameStats";
 import type { WorldResource } from "./worldResource";
 

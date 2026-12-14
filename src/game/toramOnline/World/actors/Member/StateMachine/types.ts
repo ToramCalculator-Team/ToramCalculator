@@ -1,7 +1,7 @@
 import type { Actor, EventObject, NonReducibleUnknown, StateMachine } from "xstate";
-import type { AttributeContainer } from "~/engine/core/AttributeContainer/AttributeContainer";
-import type { PipelineDefinitions, PipelineNameOf } from "~/engine/core/Pipeline/PipelineService";
-import type { PipelineValues } from "~/engine/core/Pipeline/PipelineValues";
+import type { AttributeContainer } from "~/runtime/AttributeContainer/AttributeContainer";
+import type { PipelineDefinitions, PipelineNameOf } from "~/runtime/Pipeline/PipelineService";
+import type { PipelineValues } from "~/runtime/Pipeline/PipelineValues";
 import type { EffectBtManager } from "../EffectBehavior/EffectBtManager";
 import type { MemberBaseNestedSchema } from "../MemberBaseSchema";
 import type { MemberEvent, MemberRuntime, MemberRuntimeServices } from "../types";
@@ -81,9 +81,8 @@ export interface MemberFSMEnv<
 	attributeContainer: AttributeContainer<TSchema>;
 	services: MemberRuntimeServices;
 	effectBtManager: EffectBtManager<TRuntime>;
-	recordEvent(event: MemberEvent): void;
-	/** 派发成员内事件到本成员 ProcBus（供 passive/registlet 响应，ADR-0011）。 */
-	emitProc(eventName: string, payload: unknown): void;
+	/** 派发成员内事件到本成员的事件总线。 */
+	emitEvent(eventName: string, payload: unknown): void;
 	/** 按当前动作目标即时更新成员权威朝向；目标无效或重合时保持原朝向。 */
 	faceCurrentTarget(): boolean;
 	runPipeline<TName extends PipelineNameOf<PipelineDefinitions>>(

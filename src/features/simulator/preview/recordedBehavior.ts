@@ -1,5 +1,5 @@
 import { MemberBTSchema, type MemberBTTree, type MovementBehaviorRecordData } from "@db/schema/jsons";
-import type { AcceptedRunInputRecord, EngineRunOutput, RunInputRecord } from "~/engine/core/runOutput";
+import type { AcceptedRunInputRecord, EngineRunOutput, RunInputRecord } from "~/runtime/runOutput";
 import { createDesignCopy, type DesignCopy } from "../edit/designCopy";
 
 const mdslString = (value: string) => JSON.stringify(value);

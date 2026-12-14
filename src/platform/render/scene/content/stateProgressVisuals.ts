@@ -1,6 +1,6 @@
-import type { WorldStateMember } from "~/engine/core/thread/worldStateBuffer";
-import { worldStateStringId } from "~/engine/core/thread/worldStateBuffer";
-import type { MemberStateName } from "~/engine/core/World/Member/runtime/State/MemberState";
+import type { MemberStateName } from "~/runtime/runtime/State/MemberState";
+import type { WorldStateMember } from "~/runtime/thread/worldStateBuffer";
+import { worldStateStringId } from "~/runtime/thread/worldStateBuffer";
 
 export type StateProgressVisualDefinition = {
 	state: MemberStateName;

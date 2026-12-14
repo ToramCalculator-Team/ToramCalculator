@@ -20,9 +20,9 @@ import {
 	useContext,
 } from "solid-js";
 import type { MovementStateSink } from "~/engine/controller/controllerInput";
-import type { SimulationRenderSource } from "~/engine/core/thread/RendererProtocol";
 import type { TerrainDefinition } from "~/lib/terrain";
 import type { CharacterEquipmentSlot } from "~/machines/interface/characterEquipment";
+import type { SimulationRenderSource } from "~/runtime/thread/RendererProtocol";
 import type { WorldResourcePose } from "./contracts/worldContent";
 import type { CharacterWorldResource, WorldResource } from "./contracts/worldResource";
 import type { ControllerActionEvent } from "./input/controllerTypes";

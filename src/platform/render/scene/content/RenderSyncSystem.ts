@@ -10,7 +10,7 @@ import {
 	STATE_FLAG_MOVING,
 	type WorldStateMember,
 	type WorldStateSnapshot,
-} from "~/engine/core/thread/worldStateBuffer";
+} from "~/runtime/thread/worldStateBuffer";
 import type { EntityRuntime } from "./entityTypes";
 
 function normalizeAngleDiff(diff: number): number {

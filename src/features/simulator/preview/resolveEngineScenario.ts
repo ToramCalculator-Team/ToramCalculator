@@ -1,8 +1,8 @@
 import { z } from "zod/v4";
-import { type WorldMember, WorldScenarioSchema } from "~/engine/core/World/ScenarioSchema";
 import { DEFAULT_TERRAIN_DEFINITION, TerrainDefinitionSchema } from "~/lib/terrain";
 import { WorldResourceSchema } from "~/platform/render/scene/contracts/worldResource";
 import { createDefaultCharacterWorldResource } from "~/platform/render/scene/resources/defaultCharacterResource";
+import { type WorldMember, WorldScenarioSchema } from "~/runtime/World/ScenarioSchema";
 import {
 	type SimulationDesign,
 	type SimulationDesignMember,

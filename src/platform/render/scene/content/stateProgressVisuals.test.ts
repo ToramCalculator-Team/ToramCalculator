@@ -1,7 +1,7 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { describe, expect, it } from "vitest";
-import { WorldStateEntityType, type WorldStateMember, worldStateStringId } from "~/engine/core/thread/worldStateBuffer";
 import { Scene, TransformNode, Vector3 } from "~/platform/render/babylon/runtime";
+import { WorldStateEntityType, type WorldStateMember, worldStateStringId } from "~/runtime/thread/worldStateBuffer";
 import type { EntityRuntime } from "./entityTypes";
 import { StateProgressVisualSystem } from "./StateProgressVisualSystem";
 import { resolveStateProgressVisual } from "./stateProgressVisuals";

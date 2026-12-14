@@ -7,13 +7,13 @@
 import { useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { Motion, Presence } from "solid-motionone";
-import { computeMemberFormation } from "~/engine/core/World/Member/memberFormation";
 import { useSimulatorRuntimeProjection, useSimulatorSession } from "~/features/simulator/session/SimulatorSession";
 import { SimulatorAnalysisView } from "~/features/simulator/ui/SimulatorAnalysisView";
 import { SimulatorDesignView } from "~/features/simulator/ui/SimulatorDesignView";
 import { SimulatorValidationView } from "~/features/simulator/ui/SimulatorValidationView";
 import { useInterfaceSnapshot } from "~/machines/AppActorContext";
 import { type RealtimeSceneSession, useSceneRuntime } from "~/platform/render/scene/SceneRuntime";
+import { computeMemberFormation } from "~/runtime/memberFormation";
 import { store } from "~/store";
 
 export function RealtimeSimulator() {

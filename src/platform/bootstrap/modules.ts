@@ -199,7 +199,7 @@ export const bootstrapModules: BootstrapModule<unknown>[] = [
 			} catch (error) {
 				log(`data priority gate failed before engine init: ${String(error)}`);
 			}
-			const { EngineService } = await import("~/engine/core/thread/EngineService");
+			const { EngineService } = await import("~/runtime/thread/EngineService");
 			const engineService = new EngineService();
 			engineService.start();
 			return engineService;

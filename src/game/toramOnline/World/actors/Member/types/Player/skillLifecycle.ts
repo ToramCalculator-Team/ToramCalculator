@@ -1,5 +1,5 @@
-import type { ExpressionContext } from "~/engine/core/World/JSProcessor/types";
-import type { StageData } from "~/engine/core/World/Pipeline/stageEnv";
+import type { ExpressionContext } from "~/runtime/World/JSProcessor/types";
+import type { StageData } from "~/runtime/World/Pipeline/stageEnv";
 import type { WorldCharacter, WorldCharacterSkill, WorldSkillVariant } from "../../../ScenarioSchema";
 
 export interface PlayerSkillLifecycle {

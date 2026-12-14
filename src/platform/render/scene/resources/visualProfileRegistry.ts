@@ -1,4 +1,4 @@
-import { worldStateStringId } from "~/engine/core/thread/worldStateBuffer";
+import { worldStateStringId } from "~/runtime/thread/worldStateBuffer";
 import type { WorldResource } from "../contracts/worldResource";
 
 export type VisualProfile = {

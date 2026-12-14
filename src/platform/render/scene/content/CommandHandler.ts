@@ -4,15 +4,6 @@
  * 静态视觉资源只在 Session 初始化时注册；实体和区域运行状态来自实时状态 SAB。
  */
 
-import {
-	type WorldStateArea,
-	WorldStateAreaShapeKind,
-	WorldStateDamageRangeKind,
-	type WorldStateLayoutDescriptor,
-	type WorldStateSnapshot,
-	worldStateStringId,
-} from "~/engine/core/thread/worldStateBuffer";
-import { evalTrajectory, type TrajectoryAnchors, trajectoryDurationMs } from "~/engine/core/World/EffectRange/trajectory";
 import { createLogger } from "~/lib/logger";
 import type { Scene } from "~/platform/render/babylon/runtime";
 import {
@@ -24,6 +15,15 @@ import {
 	TransformNode,
 	Vector3,
 } from "~/platform/render/babylon/runtime";
+import {
+	type WorldStateArea,
+	WorldStateAreaShapeKind,
+	WorldStateDamageRangeKind,
+	type WorldStateLayoutDescriptor,
+	type WorldStateSnapshot,
+	worldStateStringId,
+} from "~/runtime/thread/worldStateBuffer";
+import { evalTrajectory, type TrajectoryAnchors, trajectoryDurationMs } from "~/runtime/World/EffectRange/trajectory";
 import type { WorldResourcePose } from "../contracts/worldContent";
 import type { StateAnimationEntry, WorldResource } from "../contracts/worldResource";
 import { VisualProfileRegistry } from "../resources/visualProfileRegistry";

@@ -1,12 +1,12 @@
 import { defaultData } from "@db/defaultData";
 import { describe, expect, it, vi } from "vitest";
 import { createActor, createMachine, sendTo, waitFor } from "xstate";
-import type { EngineLifecycleSnapshot } from "~/engine/core/GameEngineSM";
-import type { EngineRunOutput } from "~/engine/core/runOutput";
-import type { EngineWorkerClientEventMap } from "~/engine/core/thread/EngineWorkerClient";
-import { createTestTickStateHistory } from "~/engine/core/tickStateHistory.testUtils";
 import { EventEmitter } from "~/lib/workerPool/EventEmitter";
 import { createInterfaceStateMachine } from "~/machines/interfaceStateMachine";
+import type { EngineLifecycleSnapshot } from "~/runtime/GameEngineSM";
+import type { EngineRunOutput } from "~/runtime/runOutput";
+import type { EngineWorkerClientEventMap } from "~/runtime/thread/EngineWorkerClient";
+import { createTestTickStateHistory } from "~/runtime/tickStateHistory.testUtils";
 import {
 	createSimulatorSessionMachine,
 	createSimulatorSessionRuntime,

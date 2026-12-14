@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { worldStateStringId } from "~/engine/core/thread/worldStateBuffer";
+import { worldStateStringId } from "~/runtime/thread/worldStateBuffer";
 import type { WorldResource } from "../contracts/worldResource";
 import { createDefaultCharacterWorldResource } from "./defaultCharacterResource";
 import { VisualProfileRegistry } from "./visualProfileRegistry";

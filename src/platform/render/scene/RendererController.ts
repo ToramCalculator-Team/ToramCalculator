@@ -16,13 +16,13 @@
  * - StateProgressVisualSystem.ts：成员状态逻辑进度与本地扇形表现
  */
 
+import type { Scene, TransformNode } from "~/platform/render/babylon/runtime";
 import type {
 	WorldStateLayoutDescriptor,
 	WorldStateMember,
 	WorldStateReader,
 	WorldStateSnapshot,
-} from "~/engine/core/thread/worldStateBuffer";
-import type { Scene, TransformNode } from "~/platform/render/babylon/runtime";
+} from "~/runtime/thread/worldStateBuffer";
 import { AttributeChangeVisualSystem } from "./content/AttributeChangeVisualSystem";
 import { CommandHandler } from "./content/CommandHandler";
 import { EntityFactory } from "./content/EntityFactory";

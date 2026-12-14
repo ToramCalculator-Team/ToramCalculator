@@ -2,7 +2,7 @@ import type {
 	WorldStateLayoutDescriptor,
 	WorldStateMember,
 	WorldStateSnapshot,
-} from "~/engine/core/thread/worldStateBuffer";
+} from "~/runtime/thread/worldStateBuffer";
 
 export type AttributeChangeVisualDefinition = {
 	/** 与 WorldStateLayoutDescriptor.attributeSchema.path 对应的属性路径。 */

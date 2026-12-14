@@ -1,5 +1,5 @@
 import { z } from "zod/v4";
-import { type MemberStateName, MemberStateNameSchema } from "~/engine/core/World/Member/runtime/State/MemberState";
+import { type MemberStateName, MemberStateNameSchema } from "~/runtime/runtime/State/MemberState";
 
 export const CharacterAnimationClipsSchema = z.object({
 	idle: z.string().min(1),

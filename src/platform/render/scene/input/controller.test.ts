@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readSharedMovementState, SharedMovementStateWriter } from "~/engine/core/thread/controllerInputBuffer";
+import { readSharedMovementState, SharedMovementStateWriter } from "~/runtime/thread/controllerInputBuffer";
 import { SceneInputController } from "./controller";
 import type { ControllerActionEvent } from "./controllerTypes";
 
@@ -22,10 +22,10 @@ function readMovement(writer: SharedMovementStateWriter) {
 function createController(skillBindings?: Readonly<Record<string, string>>) {
 	const eventTarget = new EventTarget();
 	const actions: ControllerActionEvent[] = [];
-		const writer = new SharedMovementStateWriter();
-		vi.stubGlobal("window", eventTarget);
-		const controller = new SceneInputController({
-			movementSink: writer,
+	const writer = new SharedMovementStateWriter();
+	vi.stubGlobal("window", eventTarget);
+	const controller = new SceneInputController({
+		movementSink: writer,
 		getCameraBasis: () => ({
 			forward: { x: 0, z: 1 },
 			right: { x: 1, z: 0 },
@@ -80,10 +80,7 @@ describe("SceneInputController", () => {
 		dispatchKeyboardEvent(eventTarget, "keydown", "Space", true);
 		dispatchKeyboardEvent(eventTarget, "keydown", "Digit1");
 
-		expect(actions).toEqual([
-			{ type: "jump_triggered" },
-			{ type: "skill_triggered", skillId: "basic_attack" },
-		]);
+		expect(actions).toEqual([{ type: "jump_triggered" }, { type: "skill_triggered", skillId: "basic_attack" }]);
 		controller.dispose();
 	});
 });

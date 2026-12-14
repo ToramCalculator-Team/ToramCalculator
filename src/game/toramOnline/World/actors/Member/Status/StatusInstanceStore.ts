@@ -1,11 +1,5 @@
 import type { Checkpointable } from "~/runtime/Checkpoint";
-import type {
-	MutableStatusInstanceStore,
-	StatusChangeListener,
-	StatusInstance,
-	StatusInstanceStoreCheckpoint,
-	StatusType,
-} from "./types";
+import type { StatusChangeListener, StatusInstance, StatusInstanceStoreCheckpoint, StatusType } from "./types";
 
 /**
  * 内存版状态实例仓库。
@@ -15,9 +9,7 @@ import type {
  * - 过期实例在显式 purge 时移除
  * - `tags` 为空时，默认使用 `type` 作为单一 tag
  */
-export class InMemoryStatusInstanceStore
-	implements MutableStatusInstanceStore, Checkpointable<StatusInstanceStoreCheckpoint>
-{
+export class StatusInstanceStore implements Checkpointable<StatusInstanceStoreCheckpoint> {
 	private readonly instances = new Map<string, StatusInstance>();
 	private changeListener: StatusChangeListener | null = null;
 

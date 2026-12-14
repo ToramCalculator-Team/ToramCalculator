@@ -12,11 +12,11 @@
  *   避免之前 `pendingDamage / pendingHitResult / pendingDamageResult` 三级 optional 字段。
  */
 
-import type { ExpressionContext } from "~/engine/core/JSProcessor/types";
-import type { PipelineValues } from "~/engine/core/Pipeline/PipelineValues";
 import type { DamageDispatchPayload } from "~/game/toramOnline/World/service/Damage/types";
 import { createExpressionSelf } from "~/game/toramOnline/World/service/Expression/CasterSnapshot";
 import { createLogger } from "~/lib/logger";
+import type { ExpressionContext } from "~/runtime/JSProcessor/types";
+import type { PipelineValues } from "~/runtime/Pipeline/PipelineValues";
 import type { MemberEvent } from "../../types";
 
 const log = createLogger("DamageResolution");

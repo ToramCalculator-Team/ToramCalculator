@@ -1,13 +1,13 @@
 import type { MemberType } from "@db/schema/enums";
 import type { MovementBehaviorRecordData } from "@db/schema/jsons";
 import { createActor } from "xstate";
-import { AttributeContainer } from "~/engine/core/AttributeContainer/AttributeContainer";
-import { AttributeThresholdSource } from "~/engine/core/AttributeContainer/AttributeThresholdSource";
-import type { PipelineOverlay } from "~/engine/core/Pipeline/overlay";
-import type { PipelineDefinitions, PipelineNameOf, PipelineService } from "~/engine/core/Pipeline/PipelineService";
-import type { PipelineValues } from "~/engine/core/Pipeline/PipelineValues";
-import type { SimulationTickContext } from "~/engine/core/types";
 import { createLogger } from "~/lib/logger";
+import { AttributeContainer } from "~/runtime/AttributeContainer/AttributeContainer";
+import { AttributeThresholdSource } from "~/runtime/AttributeContainer/AttributeThresholdSource";
+import type { EventBus } from "~/runtime/Event/EventBus";
+import type { PipelineOverlay } from "~/runtime/Pipeline/overlay";
+import type { PipelineDefinitions, PipelineNameOf, PipelineService } from "~/runtime/Pipeline/PipelineService";
+import type { PipelineValues } from "~/runtime/Pipeline/PipelineValues";
 import type { WorldObservable } from "../../observable";
 import type { WorldMember } from "../../ScenarioSchema";
 import {
@@ -27,8 +27,8 @@ import type {
 	MemberFSMEnv,
 	MemberFSMEvent,
 } from "./StateMachine/types";
-import { InMemoryStatusInstanceStore } from "./Status/StatusInstanceStore";
-import type { MutableStatusInstanceStore, StatusInstance } from "./Status/types";
+import { StatusInstanceStore } from "./Status/StatusInstanceStore";
+import type { StatusInstance } from "./Status/types";
 import type { MemberCheckpoint, MemberEvent, MemberMovementInput, MemberRuntime, MemberRuntimeServices } from "./types";
 
 const log = createLogger("Member");
@@ -63,7 +63,7 @@ export abstract class Member<
 	// ==================== 数据层：状态容器 ====================
 	private readonly attrSchema: TSchema;
 	private readonly attributeContainer: AttributeContainer<TSchema>;
-	private readonly statusStore: MutableStatusInstanceStore;
+	private readonly statusStore: StatusInstanceStore;
 	private readonly runtime: TRuntime;
 
 	// ==================== 计算层：管线 ====================
@@ -118,7 +118,7 @@ export abstract class Member<
 		if (position) {
 			this.runtime.position = position;
 		}
-		this.statusStore = new InMemoryStatusInstanceStore(() => runtime.currentTimeMs);
+		this.statusStore = new StatusInstanceStore(() => runtime.currentTimeMs);
 
 		// 计算层
 		this.pipelineService = pipelineService;
@@ -139,7 +139,6 @@ export abstract class Member<
 				commonAgent: effectBindings(BtRuntimeServices),
 			},
 			{
-				getDeltaTimeMs: () => this.runtime.fixedStepMs,
 				getCurrentTimeMs: () => this.runtime.currentTimeMs,
 				random: this.services.random,
 				resolveProperty: (path) => {
@@ -163,7 +162,6 @@ export abstract class Member<
 				controlBehaviorBindings(controlBehaviorCapabilities),
 				runtime,
 				{
-					getDeltaTimeMs: () => this.runtime.fixedStepMs,
 					getCurrentTimeMs: () => this.runtime.currentTimeMs,
 					resolveProperty: (path) => {
 						if (this.attributeContainer.hasKey(path)) {
@@ -207,8 +205,7 @@ export abstract class Member<
 			get effectBtManager() {
 				return self.effectBtManager;
 			},
-			recordEvent: (event) => self.recordEvent(event),
-			emitProc: (eventName, payload) => self.emitProc(eventName, payload),
+			emitEvent: (eventName, payload) => self.emitEvent(eventName, payload),
 			faceCurrentTarget: () => self.faceCurrentTarget(),
 			runPipeline: (pipelineName, params) => self.runPipeline(pipelineName, params),
 			send: (event) => self.actor.send(event),

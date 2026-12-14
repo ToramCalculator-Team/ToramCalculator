@@ -1,8 +1,8 @@
 import type { CharacterSkillWithRelations } from "@db/generated/repositories/character_skill";
 import { createMemo, For, Show } from "solid-js";
 import { Button } from "~/components/ui/controls/button";
-import type { SkillRejectionReason } from "~/engine/core/types";
 import type { CharacterPreviewTaskState } from "~/features/character/session/characterSessionMachine";
+import type { SkillRejectionReason } from "~/runtime/types";
 
 const rejectionReasonText: Record<SkillRejectionReason, string> = {
 	skill_not_found: "技能未装载到成员运行时",

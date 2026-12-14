@@ -1,5 +1,5 @@
-import type { WorldStateMember } from "~/engine/core/thread/worldStateBuffer";
 import { Color3, Mesh, type Scene, StandardMaterial, VertexData } from "~/platform/render/babylon/runtime";
+import type { WorldStateMember } from "~/runtime/thread/worldStateBuffer";
 import type { EntityRuntime } from "./entityTypes";
 import { resolveStateProgressVisual, type StateProgressVisualDefinition } from "./stateProgressVisuals";
 

@@ -1,7 +1,7 @@
 import { defaultData } from "@db/defaultData";
 import { describe, expect, it } from "vitest";
-import { EngineRunOutputSchema } from "~/engine/core/runOutput";
-import { createTestTickStateHistory } from "~/engine/core/tickStateHistory.testUtils";
+import { EngineRunOutputSchema } from "~/runtime/runOutput";
+import { createTestTickStateHistory } from "~/runtime/tickStateHistory.testUtils";
 import { SimulationDesignSchema } from "../data/simulationDesignSchema";
 import { analyzeRun, compareRuns, projectRunComparisonMetrics } from "./analysis";
 

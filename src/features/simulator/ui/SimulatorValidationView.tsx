@@ -3,14 +3,14 @@ import { createMemo, For, Show } from "solid-js";
 import { Button } from "~/components/ui/controls/button";
 import { Select } from "~/components/ui/controls/select";
 import { Icons } from "~/components/ui/icons";
+import { useSimulatorRuntimeProjection, useSimulatorSession } from "~/features/simulator/session/SimulatorSession";
 import {
 	type AttributeSnapshot,
 	type DataStorage,
 	type ModifierSource,
 	ModifierType,
-} from "~/engine/core/World/Member/AttributeContainer/AttributeContainer";
-import { MemberStatusPanel } from "~/engine/core/World/Member/MemberStatusPanel";
-import { useSimulatorRuntimeProjection, useSimulatorSession } from "~/features/simulator/session/SimulatorSession";
+} from "~/runtime/AttributeContainer/AttributeContainer";
+import { MemberStatusPanel } from "~/runtime/MemberStatusPanel";
 
 export function SimulatorValidationView() {
 	const session = useSimulatorSession();
