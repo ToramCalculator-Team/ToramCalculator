@@ -1,4 +1,5 @@
 import type { MemberType } from "@db/schema/enums";
+import type { GameReactor } from "~/runtime/Reactor/GameReactor";
 import type { Vec3 } from "./types";
 
 /**

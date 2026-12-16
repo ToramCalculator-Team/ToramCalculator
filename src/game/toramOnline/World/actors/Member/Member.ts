@@ -8,8 +8,8 @@ import type { EventBus } from "~/runtime/Event/EventBus";
 import type { PipelineOverlay } from "~/runtime/Pipeline/overlay";
 import type { PipelineDefinitions, PipelineNameOf, PipelineService } from "~/runtime/Pipeline/PipelineService";
 import type { PipelineValues } from "~/runtime/Pipeline/PipelineValues";
-import type { WorldObservable } from "../../observable";
 import type { WorldMember } from "../../ScenarioSchema";
+import type { ToramActor } from "../../ToramActor";
 import {
 	createCommonControlBehaviorBindings,
 	type MemberControlBehaviorCapabilities,
@@ -50,7 +50,7 @@ export abstract class Member<
 	TFSMEvent extends MemberFSMEvent<never>,
 	TFSMContext extends MemberFSMContext,
 	TRuntime extends MemberRuntime,
-> implements WorldObservable
+> implements ToramActor
 {
 	// ==================== 身份与元数据 ====================
 	readonly id: string;

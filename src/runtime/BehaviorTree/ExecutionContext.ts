@@ -1,6 +1,5 @@
 import { BehaviourTree } from "~/lib/mistreevous/BehaviourTree";
 import { State } from "~/lib/mistreevous/State";
-import { ModifierType } from "../AttributeContainer/AttributeContainerTypes";
 
 export type ExecutionContextWarning = {
 	code: "agent.compile.failed" | "agent.initialize.failed" | "agent.member.conflict" | "binding.member.conflict";
@@ -16,6 +15,8 @@ export type CreateExecutionContextOptions = {
 	localContext?: Record<string, unknown>;
 	agent?: string;
 	agentOwner?: unknown;
+	/** agent 脚本中可按名称直接引用的值；BehaviourTree、State 和 owner 始终可用。 */
+	agentGlobals?: Record<string, unknown>;
 	onWarning?: (warning: ExecutionContextWarning) => void;
 };
 
@@ -31,7 +32,16 @@ export type CreateExecutionContextResult = {
  * runtime 和每棵行为树的临时成员保持隔离，避免 agent 或 BT binding 写回可 checkpoint 数据。
  */
 export function createExecutionContext(options: CreateExecutionContextOptions): CreateExecutionContextResult {
-	const { baseContext, memberName, bindings = {}, localContext, agent, agentOwner, onWarning } = options;
+	const {
+		baseContext,
+		memberName,
+		bindings = {},
+		localContext,
+		agent,
+		agentOwner,
+		agentGlobals = {},
+		onWarning,
+	} = options;
 	const warnings: ExecutionContextWarning[] = [];
 	const context = Object.create(baseContext) as Record<string, unknown>;
 	const warn = (warning: Omit<ExecutionContextWarning, "memberName">): void => {
@@ -63,7 +73,13 @@ export function createExecutionContext(options: CreateExecutionContextOptions): 
 		Object.defineProperty(context, name, { ...descriptor, configurable: true });
 	}
 
-	mergeAgentMembers(context, memberName, agent?.trim(), agentOwner, warn);
+	mergeAgentMembers(
+		context,
+		memberName,
+		agent?.trim(),
+		{ ...agentGlobals, BehaviourTree, State, owner: agentOwner },
+		warn,
+	);
 	return { context, warnings };
 }
 
@@ -71,7 +87,7 @@ function mergeAgentMembers(
 	context: Record<string, unknown>,
 	memberName: string,
 	agent: string | undefined,
-	agentOwner: unknown,
+	scope: Record<string, unknown>,
 	warn: (warning: Omit<ExecutionContextWarning, "memberName">) => void,
 ): void {
 	if (!agent) return;
@@ -81,13 +97,8 @@ function mergeAgentMembers(
 
 	let AgentClass: AgentCtor;
 	try {
-		const factory = new Function("BehaviourTree", "State", "ModifierType", "owner", `return ${agent};`) as (
-			bt: typeof BehaviourTree,
-			state: typeof State,
-			modType: typeof ModifierType,
-			owner: unknown,
-		) => AgentCtor;
-		AgentClass = factory(BehaviourTree, State, ModifierType, agentOwner);
+		const factory = new Function(...Object.keys(scope), `return ${agent};`) as (...values: unknown[]) => AgentCtor;
+		AgentClass = factory(...Object.values(scope));
 	} catch (error) {
 		warn({
 			code: "agent.compile.failed",

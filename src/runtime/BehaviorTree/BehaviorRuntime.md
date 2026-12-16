@@ -23,7 +23,7 @@ class BehaviorRuntime {
    * 3. 订阅定义声明的事件。
    *
    * @param definitions 行为链定义清单
-   * @param deps 演员提供的时间、事件和唤醒调度依赖
+   * @param deps 演员提供的时间、随机源、事件和唤醒调度依赖
    * @returns 行为运行时
    */
   constructor(
@@ -87,7 +87,7 @@ class BehaviorRuntime {
   cancel(name: BehaviorName): void;
 
   /**
-   * 把演员内部事件交给订阅它的活动实例。
+   * 处理订阅到的演员内部事件；作为监听器注册到 deps.subscribeEvent。
    * 实现步骤：
    * 1. 取活动表当前顺序的快照。
    * 2. 筛选声明了该事件的行为链。
@@ -96,16 +96,16 @@ class BehaviorRuntime {
    * @param event 演员内部事实
    * @returns 无
    */
-  dispatchEvent(event: BehaviorEvent): void;
+  private handleEvent(event: BehaviorEvent): void;
 
   /**
    * 逻辑时刻到达时推进到期行为链。
    * 实现步骤：
-   * 1. 从各活动执行的上下文读取当前逻辑时刻。
+   * 1. 通过 deps.getCurrentTimeMs 读取当前逻辑时刻。
    * 2. 对最早等待目标不晚于该时刻的执行推进一次。
    * 3. 向演员请求下一个最早等待目标。
    *
-   * 演员在该 tag 处理事件前已经更新上下文中的当前逻辑时刻。
+   * 演员在该 tag 处理事件前已经更新当前逻辑时刻。
    *
    * @returns 无
    */
@@ -160,8 +160,8 @@ type BehaviorName = string;
 
 type BehaviorDefinitionSource = string | RootNodeDefinition | RootNodeDefinition[];
 
-/** 演员为一次执行创建的上下文；当前逻辑时刻由演员在每个 tag 更新。 */
-type BehaviorContext = Agent & { currentTimeMs: number };
+/** 演员为一次执行创建的上下文。 */
+type BehaviorContext = Agent;
 
 /** 演员内部事实。 */
 interface BehaviorEvent {
@@ -191,8 +191,12 @@ interface BehaviorRuntimeCheckpoint {
 }
 
 interface BehaviorRuntimeDeps {
-  /** 行为树其余运行选项；时间由执行上下文提供，不放在选项里。 */
-  treeOptions?: Omit<BehaviourTreeOptions, "getCurrentTimeMs" | "getDeltaTimeMs">;
+  /** 行为树其余运行选项；时间由 getCurrentTimeMs 提供。 */
+  treeOptions?: Omit<BehaviourTreeOptions, "getCurrentTimeMs" | "getDeltaTimeMs" | "random">;
+  /** 读取演员的当前逻辑时刻。 */
+  getCurrentTimeMs(): number;
+  /** 演员的确定性随机源，返回 [0, 1) 内的数；供 wait、repeat、retry、lotto 的随机取值使用。 */
+  random(): number;
   /** 请求演员在当前逻辑时刻之后 delayMs 安排一次唤醒。 */
   scheduleWake(delayMs: number): void;
   /** 订阅演员内部事件；返回取消订阅函数。 */
@@ -230,16 +234,16 @@ interface BehaviorRuntimeDeps {
 
 演员在启动前创建上下文并交给行为运行时；运行时只把上下文作为行为树 agent 使用。检查点恢复时，演员按行为链名称重新提供上下文。
 
-### 时间只在演员上下文
+### 逻辑时间由演员提供
 
 **设计理念**：逻辑时间只有一个来源，组件不持有自己的时钟。
 
-演员在每个 tag 处理事件前先更新上下文中的当前逻辑时刻。行为运行时把 `treeOptions.getCurrentTimeMs` 绑定到该上下文字段，用 `nextWakeTimeMs - currentTimeMs` 计算相对延迟交给演员调度；到期后 `wake()` 直接读取上下文中的当前时刻，不接收时间参数。
+演员在每个 tag 处理事件前先更新当前逻辑时刻，并通过 `deps.getCurrentTimeMs` 提供给行为运行时。行为运行时把行为树的 `getCurrentTimeMs` 绑定到它，用 `nextWakeTimeMs - getCurrentTimeMs()` 计算相对延迟交给演员调度；到期后 `wake()` 从同一入口读取当前时刻，不接收时间参数。节点方法需要时间时，演员在执行上下文中提供同一来源的值。
 
-行为链的等待状态保存在行为树检查点中；运行时检查点不保存当前时刻、已等待时长或剩余时长。恢复时演员恢复事件队列，时间仍从上下文进入。
+行为链的等待状态保存在行为树检查点中；运行时检查点不保存当前时刻、已等待时长或剩余时长。恢复时演员恢复事件队列，时间仍由演员提供。
 
 ### 内部事件与外部输入分离
 
 **设计理念**：通信角色不混用。
 
-行为运行时只接收演员 EventBus 的内部事实；端口输入由演员处理后再启动行为链或发布内部事件。延迟唤醒是已存在行为的继续，不包装成事件。
+行为运行时只接收演员 EventBus 的内部事实，入口是它通过 `subscribeEvent` 注册的监听器；端口输入由演员处理后再启动行为链或发布内部事件。延迟唤醒是已存在行为的继续，不包装成事件。

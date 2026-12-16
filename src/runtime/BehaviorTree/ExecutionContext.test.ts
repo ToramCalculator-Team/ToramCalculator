@@ -44,4 +44,16 @@ describe("createExecutionContext", () => {
 		expect(context.added).toBeTypeOf("function");
 		expect(warnings).toEqual(["agent.member.conflict:shared"]);
 	});
+
+	it("agent 脚本可以按名称引用 agentGlobals", () => {
+		const { context, warnings } = createExecutionContext({
+			baseContext: createRuntime(),
+			memberName: "member",
+			agent: "class Agent { tag = Label.A; }",
+			agentGlobals: { Label: { A: "a" } },
+		});
+
+		expect(warnings).toEqual([]);
+		expect(context.tag).toBe("a");
+	});
 });

@@ -1,14 +1,16 @@
+import { ModifierType } from "~/runtime/AttributeContainer/AttributeContainerTypes";
 import {
 	type CreateExecutionContextOptions,
 	createExecutionContext,
 	type ExecutionContextWarning,
-} from "../BehaviorTree/ExecutionContext";
+} from "~/runtime/BehaviorTree/ExecutionContext";
 import type { MemberRuntime } from "../types";
 import type { EffectBtManagerEnv } from "./types";
 
 export type BtRuntimeFactoryWarning = ExecutionContextWarning;
 
-export type CreateBtRuntimeOptions = {
+export type CreateBtRuntimeOptions<TContext extends MemberRuntime> = {
+	runtime: TContext;
 	env: EffectBtManagerEnv;
 	btBindings?: Record<string, unknown>;
 	agent?: string;
@@ -22,14 +24,17 @@ export type CreateBtRuntimeResult<TContext extends MemberRuntime> = {
 
 /** 编辑器预览使用的兼容入口；上下文合并规则由 BehaviorTree ExecutionContext 统一提供。 */
 export function createBtRuntime<TContext extends MemberRuntime>(
-	options: CreateBtRuntimeOptions,
+	options: CreateBtRuntimeOptions<TContext>,
 ): CreateBtRuntimeResult<TContext> {
-	const { env, btBindings, agent, onWarning } = options;
+	const { runtime, env, btBindings, agent, onWarning } = options;
 	const executionOptions: CreateExecutionContextOptions = {
+		baseContext: runtime,
+		memberName: runtime.name,
 		bindings: btBindings,
 		agent,
 		agentOwner: env,
+		agentGlobals: { ModifierType },
 		onWarning,
 	};
-	return createExecutionContext(executionOptions);
+	return createExecutionContext(executionOptions) as CreateBtRuntimeResult<TContext>;
 }
