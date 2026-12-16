@@ -58,10 +58,6 @@ export interface NodeDefinition {
 	 * The 'exit' node attribute definition.
 	 */
 	exit?: NodeAttributeDefinition;
-	/**
-	 * The 'step' node attribute definition.
-	 */
-	step?: NodeAttributeDefinition;
 }
 
 /**

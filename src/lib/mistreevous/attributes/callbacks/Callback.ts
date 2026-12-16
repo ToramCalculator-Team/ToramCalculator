@@ -22,8 +22,9 @@ export abstract class Callback extends Attribute<CallbackAttributeDetails> {
 		type: string,
 		args: any[],
 		private functionName: string,
+		resolveProperty?: (path: string) => unknown,
 	) {
-		super(type, args);
+		super(type, args, resolveProperty);
 	}
 
 	/**

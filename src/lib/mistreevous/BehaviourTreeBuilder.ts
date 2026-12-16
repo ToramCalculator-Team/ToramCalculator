@@ -2,7 +2,6 @@ import { type AgentPropertyReference, isAgentPropertyReference } from "./AgentPr
 import type { Attribute } from "./attributes/Attribute";
 import { Entry } from "./attributes/callbacks/Entry";
 import { Exit } from "./attributes/callbacks/Exit";
-import { Step } from "./attributes/callbacks/Step";
 import { Guard } from "./attributes/guards/Guard";
 import { GuardPath, type GuardPathPart } from "./attributes/guards/GuardPath";
 import { Until } from "./attributes/guards/Until";
@@ -103,7 +102,7 @@ function nodeFactory(
 	options: BehaviourTreeOptions,
 ): AnyNode {
 	// Create the attributes for the node.
-	const attributes = createNodeAttributes(definition);
+	const attributes = createNodeAttributes(definition, options);
 
 	// Create the node instance based on the definition type.
 	switch (definition.type) {
@@ -237,29 +236,26 @@ function nodeFactory(
 /**
  * Creates an array of node attribute instances based on the specified node definition.
  * @param definition The node definition.
+ * @param options The behaviour tree options.
  * @returns An array of node attribute instances based on the specified node definition.
  */
-function createNodeAttributes(definition: AnyNodeDefinition): Attribute[] {
+function createNodeAttributes(definition: AnyNodeDefinition, options: BehaviourTreeOptions): Attribute[] {
 	const attributes: Attribute[] = [];
 
 	if (definition.while) {
-		attributes.push(new While(definition.while));
+		attributes.push(new While(definition.while, options.resolveProperty));
 	}
 
 	if (definition.until) {
-		attributes.push(new Until(definition.until));
+		attributes.push(new Until(definition.until, options.resolveProperty));
 	}
 
 	if (definition.entry) {
-		attributes.push(new Entry(definition.entry.call, definition.entry.args ?? []));
-	}
-
-	if (definition.step) {
-		attributes.push(new Step(definition.step.call, definition.step.args ?? []));
+		attributes.push(new Entry(definition.entry.call, definition.entry.args ?? [], options.resolveProperty));
 	}
 
 	if (definition.exit) {
-		attributes.push(new Exit(definition.exit.call, definition.exit.args ?? []));
+		attributes.push(new Exit(definition.exit.call, definition.exit.args ?? [], options.resolveProperty));
 	}
 
 	return attributes;

@@ -30,10 +30,6 @@ export type NodeStateChange = {
 	 */
 	entry?: AttributeDetails;
 	/**
-	 * The 'step' callback attribute configured for this node.
-	 */
-	step?: AttributeDetails;
-	/**
 	 * The 'exit' callback attribute configured for this node.
 	 */
 	exit?: AttributeDetails;

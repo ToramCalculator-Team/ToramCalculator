@@ -11,7 +11,6 @@ type NodeAttributes = {
 	until?: NodeGuardDefinition;
 	entry?: NodeAttributeDefinition;
 	exit?: NodeAttributeDefinition;
-	step?: NodeAttributeDefinition;
 };
 
 /**
@@ -24,7 +23,7 @@ export function parseAttributeTokens(
 	tokens: string[],
 	stringArgumentPlaceholders: StringLiteralPlaceholders,
 ): NodeAttributes {
-	const nodeAttributeNames: (keyof NodeAttributes)[] = ["while", "until", "entry", "exit", "step"];
+	const nodeAttributeNames: (keyof NodeAttributes)[] = ["while", "until", "entry", "exit"];
 
 	// Create an object to hold any attributes found.
 	const attributes: NodeAttributes = {};

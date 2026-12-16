@@ -27,7 +27,7 @@ function createExampleAgent(exampleName: string): Record<string, unknown> {
 	for (const match of actionMatches) actionNames.add(match[1]);
 	const conditionMatches = exampleName.matchAll(/condition\s*\[\s*([A-Za-z][A-Za-z0-9_]*)/g);
 	for (const match of conditionMatches) conditionNames.add(match[1]);
-	const callbackNames = exampleName.matchAll(/(?:entry|exit|step)\s*\(\s*([A-Za-z][A-Za-z0-9_]*)/g);
+	const callbackNames = exampleName.matchAll(/(?:entry|exit)\s*\(\s*([A-Za-z][A-Za-z0-9_]*)/g);
 	for (const match of callbackNames) actionNames.add(match[1]);
 
 	const method = (name: string) => {
@@ -41,7 +41,6 @@ function createExampleAgent(exampleName: string): Record<string, unknown> {
 	for (const name of conditionNames) statefulAgent[name] = () => true;
 
 	statefulAgent.IndefiniteAction = () => State.RUNNING;
-	statefulAgent.SomeAsyncAction = () => new Promise<State>(() => undefined);
 	statefulAgent.GetName = () => "Example";
 	statefulAgent.HasTarget = () => true;
 	statefulAgent.IsHungry = () => true;
@@ -97,11 +96,6 @@ describe("mistreevous MDSL examples checkpoint compatibility", () => {
 			const before = tree.getTreeNodeDetails();
 			expect(countNodes(before)).toBeGreaterThan(0);
 			tree.step();
-			if (example.name === "async-action") {
-				expect(() => tree.captureCheckpoint()).toThrow(/waiting for a Promise/);
-				return;
-			}
-
 			const checkpoint = tree.captureCheckpoint();
 			const restored = new BehaviourTree(example.definition, createExampleAgent(example.definition));
 			restored.restoreCheckpoint(checkpoint);

@@ -94,7 +94,6 @@ export class Condition extends Leaf {
 			while: this.attributes.while?.getDetails(),
 			until: this.attributes.until?.getDetails(),
 			entry: this.attributes.entry?.getDetails(),
-			step: this.attributes.step?.getDetails(),
 			exit: this.attributes.exit?.getDetails(),
 			previousState,
 			state: this.getState(),

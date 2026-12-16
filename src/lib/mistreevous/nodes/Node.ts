@@ -3,7 +3,6 @@ import type { Attribute } from "../attributes/Attribute";
 import type { CallbackAttributeDetails } from "../attributes/callbacks/Callback";
 import type { Entry } from "../attributes/callbacks/Entry";
 import type { Exit } from "../attributes/callbacks/Exit";
-import type { Step } from "../attributes/callbacks/Step";
 import type { GuardAttributeDetails } from "../attributes/guards/Guard";
 import type { GuardPath } from "../attributes/guards/GuardPath";
 import { GuardUnsatisifedException } from "../attributes/guards/GuardUnsatisifedException";
@@ -59,10 +58,6 @@ export type NodeDetails = {
 	 */
 	entry?: CallbackAttributeDetails;
 	/**
-	 * The 'step' callback attribute configured for this node.
-	 */
-	step?: CallbackAttributeDetails;
-	/**
 	 * The 'exit' callback attribute configured for this node.
 	 */
 	exit?: CallbackAttributeDetails;
@@ -80,10 +75,6 @@ type Attributes = {
 	 * The 'entry' callback attribute configured for this node.
 	 */
 	entry?: Entry;
-	/**
-	 * The 'step' callback attribute configured for this node.
-	 */
-	step?: Step;
 	/**
 	 * The 'exit' callback attribute configured for this node.
 	 */
@@ -135,7 +126,6 @@ export abstract class Node {
 		// Create our attribute mapping.
 		this.attributes = {
 			entry: attributes.find(({ type }) => type === "entry") as Entry,
-			step: attributes.find(({ type }) => type === "step") as Step,
 			exit: attributes.find(({ type }) => type === "exit") as Exit,
 			while: attributes.find(({ type }) => type === "while") as While,
 			until: attributes.find(({ type }) => type === "until") as Until,
@@ -328,8 +318,6 @@ export abstract class Node {
 				this.attributes.entry?.callAgentFunction(agent);
 			}
 
-			this.attributes.step?.callAgentFunction(agent);
-
 			// Do the actual update.
 			this.onUpdate(agent);
 
@@ -363,7 +351,6 @@ export abstract class Node {
 			while: this.attributes.while?.getDetails(),
 			until: this.attributes.until?.getDetails(),
 			entry: this.attributes.entry?.getDetails(),
-			step: this.attributes.step?.getDetails(),
 			exit: this.attributes.exit?.getDetails(),
 			state: this._state,
 		};
@@ -381,7 +368,6 @@ export abstract class Node {
 			while: this.attributes.while?.getDetails(),
 			until: this.attributes.until?.getDetails(),
 			entry: this.attributes.entry?.getDetails(),
-			step: this.attributes.step?.getDetails(),
 			exit: this.attributes.exit?.getDetails(),
 			previousState,
 			state: this._state,

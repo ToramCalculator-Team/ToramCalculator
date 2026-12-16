@@ -11,8 +11,8 @@ export class Until extends Guard {
 	 * Creates a new instance of the Until class.
 	 * @param definition The while node guard definition.
 	 */
-	constructor(definition: NodeGuardDefinition) {
-		super("until", definition);
+	constructor(definition: NodeGuardDefinition, resolveProperty?: (path: string) => unknown) {
+		super("until", definition, resolveProperty);
 	}
 
 	/**
@@ -22,7 +22,7 @@ export class Until extends Guard {
 	 */
 	isSatisfied = (agent: Agent) => {
 		// Attempt to get the invoker for the condition function.
-		const conditionFuncInvoker = Lookup.getFuncInvoker(agent, this.condition);
+		const conditionFuncInvoker = Lookup.getFuncInvoker(agent, this.condition, this.resolveProperty);
 
 		// The condition function should be defined.
 		if (conditionFuncInvoker === null) {

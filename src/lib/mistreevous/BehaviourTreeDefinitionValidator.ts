@@ -315,7 +315,7 @@ function validateNode(definition: any, depth: number): void {
  */
 function validateNodeAttributes(definition: any, depth: number): void {
 	// Validate each of the attribute types for this node.
-	["while", "until", "entry", "exit", "step"].forEach((attributeName) => {
+	["while", "until", "entry", "exit"].forEach((attributeName) => {
 		// Attempt to grab the definition for the current attribute from the node definition.
 		const attributeDefinition = definition[attributeName];
 
@@ -601,7 +601,7 @@ function validateBranchNode(definition: any, depth: number): void {
 	});
 
 	// It is invalid to define callback attributes for a branch node as they should be defined on the referenced root node.
-	["entry", "exit", "step"].forEach((attributeName) => {
+	["entry", "exit"].forEach((attributeName) => {
 		if (typeof definition[attributeName] !== "undefined") {
 			throw new Error(
 				`callbacks should not be defined for branch nodes but callback '${attributeName}' was defined for branch node at depth '${depth}'`,

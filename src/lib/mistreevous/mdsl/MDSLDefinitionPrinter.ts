@@ -95,17 +95,16 @@ function printNodeStart(node: AnyNodeDefinition): string {
 function printAttributes(node: AnyNodeDefinition): string {
 	const parts: string[] = [];
 	if (node.entry) parts.push(printAttribute("entry", node.entry));
-	if (node.step) parts.push(printAttribute("step", node.step));
 	if (node.exit) parts.push(printAttribute("exit", node.exit));
 	if (node.while) parts.push(printAttribute("while", node.while));
 	if (node.until) parts.push(printAttribute("until", node.until));
 	return parts.length ? ` ${parts.join(" ")}` : "";
 }
 
-function printAttribute(name: "entry" | "step" | "exit", attribute: NodeAttributeDefinition): string;
+function printAttribute(name: "entry" | "exit", attribute: NodeAttributeDefinition): string;
 function printAttribute(name: "while" | "until", attribute: NodeGuardDefinition): string;
 function printAttribute(
-	name: "entry" | "step" | "exit" | "while" | "until",
+	name: "entry" | "exit" | "while" | "until",
 	attribute: NodeAttributeDefinition | NodeGuardDefinition,
 ): string {
 	const args = [printIdentifierValue(attribute.call), ...(attribute.args ?? []).map(printArgument)];

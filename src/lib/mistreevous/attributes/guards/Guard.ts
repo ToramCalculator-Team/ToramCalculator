@@ -25,8 +25,9 @@ export abstract class Guard extends Attribute<GuardAttributeDetails> {
 	constructor(
 		type: string,
 		private definition: NodeGuardDefinition,
+		resolveProperty?: (path: string) => unknown,
 	) {
-		super(type, definition.args ?? []);
+		super(type, definition.args ?? [], resolveProperty);
 	}
 
 	/**

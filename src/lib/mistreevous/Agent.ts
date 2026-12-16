@@ -10,7 +10,7 @@ export type Agent = {
 /*
     Mistreevous supports users defining a variety of callback functions. There
     are different categories of these functions, such as:
-    - Actions - which should return a State (sometimes as a promise).
+    - Actions - which should return a State.
     - Exit* actions - which receive their own special type of non-literal
       object.
     - Conditions - Which should return a boolean.
@@ -35,6 +35,6 @@ export type Agent = {
 
 export type ExitFunctionArg = { succeeded: boolean; aborted: boolean };
 export type FunctionArg = any | ExitFunctionArg;
-export type ActionResult = CompleteState | Promise<CompleteState> | State.RUNNING | undefined;
+export type ActionResult = CompleteState | State.RUNNING | undefined;
 export type AgentFunction = (this: Agent, ...args: FunctionArg[]) => ActionResult | boolean;
 export type GlobalFunction = (agent: Agent, ...args: FunctionArg[]) => ActionResult | boolean;

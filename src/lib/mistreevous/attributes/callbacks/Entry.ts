@@ -10,8 +10,8 @@ export class Entry extends Callback {
 	 * @param functionName The name of the agent function to call.
 	 * @param args The array of callback argument definitions.
 	 */
-	constructor(functionName: string, args: any[]) {
-		super("entry", args, functionName);
+	constructor(functionName: string, args: any[], resolveProperty?: (path: string) => unknown) {
+		super("entry", args, functionName, resolveProperty);
 	}
 
 	/**
@@ -20,7 +20,7 @@ export class Entry extends Callback {
 	 */
 	callAgentFunction = (agent: Agent) => {
 		// Attempt to get the invoker for the callback function.
-		const callbackFuncInvoker = Lookup.getFuncInvoker(agent, this.getFunctionName());
+		const callbackFuncInvoker = Lookup.getFuncInvoker(agent, this.getFunctionName(), this.resolveProperty);
 
 		// The callback function should be defined.
 		if (callbackFuncInvoker === null) {

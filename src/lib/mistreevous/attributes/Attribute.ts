@@ -13,10 +13,12 @@ export abstract class Attribute<TAttributeDetails extends AttributeDetails = Att
 	/**
 	 * @param type The node attribute type.
 	 * @param args The array of attribute arguments.
+	 * @param resolveProperty 解析 agent 上不存在的 `$` 属性引用。
 	 */
 	constructor(
 		public type: string,
 		public args: any[],
+		protected resolveProperty?: (path: string) => unknown,
 	) {}
 
 	/**

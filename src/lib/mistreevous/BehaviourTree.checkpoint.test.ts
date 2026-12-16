@@ -181,24 +181,30 @@ describe("BehaviourTree checkpoint", () => {
 		expect(target.getState()).toBe(State.READY);
 	});
 
-	it("拒绝捕获等待中的 Promise action", () => {
-		const tree = new BehaviourTree("root { action [asyncAction] }", {
-			asyncAction: () => new Promise<State>(() => undefined),
-		});
+	it("守卫和回调的 $ 引用经 resolveProperty 解析", () => {
+		const seen: unknown[] = [];
+		const tree = new BehaviourTree(
+			"root { action [run] while(check, $a.b) entry(enter, $a.b) }",
+			{
+				run: () => State.SUCCEEDED,
+				check: (value: unknown) => {
+					seen.push(value);
+					return true;
+				},
+				enter: (value: unknown) => {
+					seen.push(value);
+				},
+			},
+			{ resolveProperty: (path) => (path === "a.b" ? 7 : undefined) },
+		);
 		tree.step();
-		expect(() => tree.captureCheckpoint()).toThrow(/waiting for a Promise/);
+		expect(seen).toEqual([7, 7]);
 	});
 
-	it("拒绝覆盖目标树中等待中的 Promise action", () => {
-		const definition = "root { action [run] }";
-		const source = new BehaviourTree(definition, { run: () => State.RUNNING });
-		source.step();
-		const checkpoint = source.captureCheckpoint();
-		const target = new BehaviourTree(definition, {
-			run: () => new Promise<State>(() => undefined),
+	it("动作返回 Promise 时抛出错误", () => {
+		const tree = new BehaviourTree("root { action [asyncAction] }", {
+			asyncAction: () => Promise.resolve(State.SUCCEEDED) as unknown as State,
 		});
-		target.step();
-
-		expect(() => target.restoreCheckpoint(checkpoint)).toThrow(/waiting for a Promise/);
+		expect(() => tree.step()).toThrow(/returned a Promise/);
 	});
 });
