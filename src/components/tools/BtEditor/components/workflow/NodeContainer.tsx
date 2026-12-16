@@ -70,7 +70,6 @@ export const NodeContainer: Component<NodeContainerProps> = (props) => {
 			JSON.stringify(node.whileGuard),
 			JSON.stringify(node.untilGuard),
 			JSON.stringify(node.entryCallback),
-			JSON.stringify(node.stepCallback),
 			JSON.stringify(node.exitCallback),
 		].join(":");
 	const getChildLayoutSignature = (childNode: ChildNode): string =>

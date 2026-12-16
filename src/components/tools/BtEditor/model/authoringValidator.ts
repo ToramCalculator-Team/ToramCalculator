@@ -227,7 +227,6 @@ function validateCalls(document: EditableBtDocument, registry: MdslIntellisenseR
 		if (node.type === "action") checkCall(rootKey, node.id, "action", node.call, node.args);
 		if (node.type === "condition") checkCall(rootKey, node.id, "condition", node.call, node.args);
 		checkAttribute(rootKey, node.id, "callback", node.entry);
-		checkAttribute(rootKey, node.id, "callback", node.step);
 		checkAttribute(rootKey, node.id, "callback", node.exit);
 		checkAttribute(rootKey, node.id, "guard", node.while);
 		checkAttribute(rootKey, node.id, "guard", node.until);
@@ -267,7 +266,6 @@ function validateMdslSerializableArguments(document: EditableBtDocument): BtAuth
 			checkArguments(rootKey, node.id, node.weights);
 		}
 		checkAttribute(rootKey, node.id, node.entry);
-		checkAttribute(rootKey, node.id, node.step);
 		checkAttribute(rootKey, node.id, node.exit);
 		checkAttribute(rootKey, node.id, node.while);
 		checkAttribute(rootKey, node.id, node.until);
@@ -291,8 +289,9 @@ function isMdslPlainIdentifier(value: string): boolean {
 
 function validateAgentContext(memberType: MemberType, treeKind: BtKind, agent: string): BtAuthoringDiagnostic[] {
 	const diagnostics: BtAuthoringDiagnostic[] = [];
-	const { env, btBindings } = createPreviewBtRuntime(memberType, treeKind);
+	const { runtime, env, btBindings } = createPreviewBtRuntime(memberType, treeKind);
 	const { warnings } = createBtRuntime({
+		runtime,
 		env,
 		btBindings,
 		agent,

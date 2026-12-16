@@ -26,7 +26,6 @@ export function createCanvasElementsFromEditableTree(tree: EditableBtTree): {
 			whileGuard: node.while ? toDisplayGuard(node.while) : undefined,
 			untilGuard: node.until ? toDisplayGuard(node.until) : undefined,
 			entryCallback: node.entry ? toDisplayCallback(node.entry) : undefined,
-			stepCallback: node.step ? toDisplayCallback(node.step) : undefined,
 			exitCallback: node.exit ? toDisplayCallback(node.exit) : undefined,
 			isPlaceholder: node.isPlaceholder,
 			variant: "default",

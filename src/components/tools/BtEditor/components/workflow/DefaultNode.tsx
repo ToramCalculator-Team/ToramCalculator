@@ -129,13 +129,6 @@ export const DefaultNode: Component<NodeType> = (props) => {
 							args={props.entryCallback?.args ?? []}
 						/>
 					</Show>
-					<Show when={props.stepCallback}>
-						<DefaultNodeCallbackTag
-							type="step"
-							functionName={props.stepCallback?.calls ?? ""}
-							args={props.stepCallback?.args ?? []}
-						/>
-					</Show>
 					<Show when={props.exitCallback}>
 						<DefaultNodeCallbackTag
 							type="exit"

@@ -40,7 +40,6 @@ export type NodeType = {
 	whileGuard?: NodeDetails["while"];
 	untilGuard?: NodeDetails["until"];
 	entryCallback?: NodeDetails["entry"];
-	stepCallback?: NodeDetails["step"];
 	exitCallback?: NodeDetails["exit"];
 	isPlaceholder?: boolean;
 	variant: "default" | "selected";

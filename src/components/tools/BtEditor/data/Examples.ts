@@ -92,24 +92,6 @@ export const Examples: Example[] = [
 	},
 
 	{
-		name: "async-action",
-		caption: "Asynchronous Action",
-		category: "leaf",
-		definition: `root {
-    action [SomeAsyncAction]
-}`,
-		board: `class Agent {
-    SomeAsyncAction() {
-        return new Promise(function(resolve, reject) {
-            setTimeout(function() {
-                resolve(State.SUCCEEDED);
-            }, 3000);
-        });
-    }
-}`,
-	},
-
-	{
 		name: "condition",
 		caption: "Condition",
 		category: "leaf",
@@ -573,7 +555,7 @@ root [AttemptDance] {
 		category: "misc",
 		definition: `root entry(OnRootStart) exit(OnRootFinish) {
     sequence entry(OnSequenceStart) exit(OnSequenceFinish) {
-        action [Succeed] entry(OnActionStart) exit(OnActionFinish) step(OnActionStep)
+        action [Succeed] entry(OnActionStart) exit(OnActionFinish)
     }
 }`,
 		board: `class Agent {
@@ -594,9 +576,6 @@ root [AttemptDance] {
     }
     OnActionStart() {
         showInfoToast("On Action Start!");
-    }
-    OnActionStep() {
-        showInfoToast("On Action Step!");
     }
     OnActionFinish() {
         showInfoToast("On Action Finish!");

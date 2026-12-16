@@ -9,7 +9,7 @@ export const mdslLanguageDefinition: languages.IMonarchLanguage = {
 	keywords: ["action", "condition", "wait", "branch"],
 
 	// 支持函数
-	supportFunctions: ["entry", "exit", "step", "while", "until", "null"],
+	supportFunctions: ["entry", "exit", "while", "until", "null"],
 
 	// 变量语言
 	variableLanguage: [
@@ -58,7 +58,7 @@ export const mdslLanguageDefinition: languages.IMonarchLanguage = {
 			[/\b(action|condition|wait|branch)\b/, "keyword"],
 
 			// 支持函数
-			[/\b(entry|exit|step|while|until|null)\b/, "support.function"],
+			[/\b(entry|exit|while|until|null)\b/, "support.function"],
 
 			// 变量语言
 			[/\b(root|selector|sequence|parallel|race|all|lotto|repeat|retry|flip|succeed|fail)\b/, "variable.language"],

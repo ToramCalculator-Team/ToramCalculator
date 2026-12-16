@@ -2,7 +2,7 @@ import { type Component, For } from "solid-js";
 import type { DefaultNodeArgument } from "./DefaultNode";
 
 export type DefaultNodeCallbackTagProps = {
-	type: "entry" | "exit" | "step";
+	type: "entry" | "exit";
 	functionName: string;
 	args: DefaultNodeArgument[];
 };

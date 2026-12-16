@@ -38,6 +38,7 @@ export type BtPreviewResult = {
 type PreviewRuntime = (PlayerRuntime | MobRuntime | (MemberRuntime & { type: MemberType })) & MemberRuntime;
 
 type PreviewBtRuntime = {
+	runtime: PreviewRuntime;
 	env: EffectBtManagerEnv;
 	btBindings: Record<string, unknown>;
 };
@@ -162,6 +163,7 @@ export const createPreviewBtRuntime = (memberType: MemberType, treeKind: BtKind)
 	};
 
 	return {
+		runtime,
 		env,
 		btBindings: createPreviewBtBindings(memberType, treeKind, capabilities, controlBehaviorCapabilities),
 	};
@@ -181,8 +183,9 @@ export function createPreviewBehaviourTree(options: {
 		diagnostics.push(diagnostic);
 		options.onDiagnostic?.(diagnostic);
 	};
-	const { env, btBindings } = createPreviewBtRuntime(options.memberType, options.treeKind);
+	const { runtime, env, btBindings } = createPreviewBtRuntime(options.memberType, options.treeKind);
 	const { context, warnings } = createBtRuntime({
+		runtime,
 		env,
 		btBindings,
 		agent: options.agent,
@@ -267,7 +270,6 @@ function collectPreviewFallbackCalls(
 			calls.conditions.add(node.call);
 		}
 		addAttribute("callbacks", node.entry);
-		addAttribute("callbacks", node.step);
 		addAttribute("callbacks", node.exit);
 		addAttribute("guards", node.while);
 		addAttribute("guards", node.until);

@@ -55,7 +55,7 @@ const nodeTypeOptions: Array<{ label: string; value: EditableBtNodeType }> = [
 	{ label: "Branch", value: "branch" },
 ];
 
-type AttributeKey = "entry" | "step" | "exit" | "while" | "until";
+type AttributeKey = "entry" | "exit" | "while" | "until";
 
 type ArgumentRow = {
 	identity: string;
@@ -353,13 +353,6 @@ export const NodeInspector: Component<NodeInspectorProps> = (props) => {
 									value={nodeAccessor().entry}
 									onChange={(patch) => updateAttribute("entry", patch)}
 									onClear={() => clearAttribute("entry")}
-									readOnly={props.readOnly}
-								/>
-								<AttributeEditor
-									title="step"
-									value={nodeAccessor().step}
-									onChange={(patch) => updateAttribute("step", patch)}
-									onClear={() => clearAttribute("step")}
 									readOnly={props.readOnly}
 								/>
 								<AttributeEditor

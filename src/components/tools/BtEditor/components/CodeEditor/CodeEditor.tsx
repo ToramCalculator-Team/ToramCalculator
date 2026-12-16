@@ -248,7 +248,7 @@ const getEnclosingAttributeCall = (
 	model: monaco.editor.ITextModel,
 	offset: number,
 ): {
-	keyword: "entry" | "exit" | "step" | "while" | "until";
+	keyword: "entry" | "exit" | "while" | "until";
 	openOffset: number;
 	closeOffset: number;
 } | null => {
@@ -256,7 +256,7 @@ const getEnclosingAttributeCall = (
 	const windowStart = Math.max(0, offset - 2000);
 	const slice = text.slice(windowStart, offset);
 
-	const kws = ["entry", "exit", "step", "while", "until"] as const;
+	const kws = ["entry", "exit", "while", "until"] as const;
 	let best: { kw: (typeof kws)[number]; idx: number; len: number } | null = null;
 	for (const kw of kws) {
 		const re = new RegExp(`\\b${kw}\\b\\s*\\(`, "gi");
@@ -358,11 +358,11 @@ const validateMdslModel = (model: monaco.editor.ITextModel) => {
 
 	// entry/exit/step/while/until (...)
 	{
-		const re = /\b(entry|exit|step|while|until)\b\s*\(([\s\S]*?)\)/g;
+		const re = /\b(entry|exit|while|until)\b\s*\(([\s\S]*?)\)/g;
 		for (;;) {
 			const match = re.exec(text);
 			if (!match) break;
-			const kw = match[1] as "entry" | "exit" | "step" | "while" | "until";
+			const kw = match[1] as "entry" | "exit" | "while" | "until";
 			const argsText = match[2] ?? "";
 			const argsStartOffset = match.index + match[0].indexOf("(") + 1;
 			const args = parseSimpleArgList(argsText, argsStartOffset);

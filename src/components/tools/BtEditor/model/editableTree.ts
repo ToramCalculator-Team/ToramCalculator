@@ -44,7 +44,6 @@ export type EditableBtNode = {
 	attempts?: number | [number, number];
 	weights?: Array<number | { $: string }>;
 	entry?: EditableBtAttribute;
-	step?: EditableBtAttribute;
 	exit?: EditableBtAttribute;
 	while?: EditableBtAttribute;
 	until?: EditableBtAttribute;
@@ -278,7 +277,6 @@ export function retargetEditableNode(node: EditableBtNode, type: EditableBtNodeT
 		type,
 		args: [],
 		entry: node.entry ? cloneAttribute(node.entry) : undefined,
-		step: node.step ? cloneAttribute(node.step) : undefined,
 		exit: node.exit ? cloneAttribute(node.exit) : undefined,
 		while: node.while ? cloneAttribute(node.while) : undefined,
 		until: node.until ? cloneAttribute(node.until) : undefined,
@@ -333,7 +331,6 @@ export function cloneEditableNode(node: EditableBtNode): EditableBtNode {
 		args: [...node.args],
 		weights: node.weights ? [...node.weights] : undefined,
 		entry: cloneAttribute(node.entry),
-		step: cloneAttribute(node.step),
 		exit: cloneAttribute(node.exit),
 		while: cloneAttribute(node.while),
 		until: cloneAttribute(node.until),
@@ -416,7 +413,6 @@ export function editableNodeFromDefinition(definition: RootNodeDefinition | AnyC
 		type: definition.type as EditableBtNodeType,
 		args: [],
 		entry: attributeFromDefinition(definition.entry),
-		step: attributeFromDefinition(definition.step),
 		exit: attributeFromDefinition(definition.exit),
 		while: attributeFromDefinition(definition.while),
 		until: attributeFromDefinition(definition.until),
@@ -990,7 +986,6 @@ function attributeFromDefinition(
 
 function applyAttributes(target: Record<string, unknown>, node: EditableBtNode): void {
 	if (node.entry) target.entry = attributeToDefinition(node.entry);
-	if (node.step) target.step = attributeToDefinition(node.step);
 	if (node.exit) target.exit = attributeToDefinition(node.exit);
 	if (node.while) target.while = attributeToDefinition(node.while, true);
 	if (node.until) target.until = attributeToDefinition(node.until, true);
