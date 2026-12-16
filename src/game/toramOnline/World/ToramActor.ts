@@ -1,12 +1,11 @@
 import type { MemberType } from "@db/schema/enums";
-import type { Vec3 } from "~/game/toramOnline/service/EffectRange/types";
+import type { Vec3 } from "./types";
 
 /**
- * WorldObservable —— 世界实体的统一只读观测接口
+ * ToramActor —— 托拉姆物语中实体的只读观测接口
  *
  * 设计动机：
- * - 介质（SpaceManager 等空间查询）是“无属性状态的关系整合服务”，在 settle 相位
- *   现场读取实体关系，不缓存影子、不持有实体属性。
+ * - 介质（SpaceManager 等空间查询）是“无属性状态的关系整合服务”
  * - 此前 `queryCircle` 直接返回富类 `Member`，使调用方耦合到 Member 内部实现，
  *   且投射物 / 墙体等非 Member 实体无法进入同一查询。
  * - 收敛到本只读接口后，介质只认接口、不认具体类；任何世界实体（Member、未来的
@@ -14,9 +13,8 @@ import type { Vec3 } from "~/game/toramOnline/service/EffectRange/types";
  *
  * 约束：
  * - 全部为只读访问器（readonly），观测方不得通过本接口修改实体状态。
- * - 字段语义保持“当前帧现场读取”，不承诺跨帧一致性（介质不缓存）。
  */
-export interface WorldObservable {
+export interface ToramActor extends GameReactor {
 	/** 实体唯一 ID */
 	readonly id: string;
 	/** 实体类型（Player / Mob / 未来的投射物等） */

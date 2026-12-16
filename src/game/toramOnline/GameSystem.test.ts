@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TimedCommand } from "~/simulator/core/Input/GameInput";
-import { InputBufferSampler } from "~/simulator/core/Input/InputBufferSampler";
-import { InputReplayer } from "~/simulator/core/Input/InputReplayer";
-import { InputWriter } from "~/simulator/core/Input/InputWriter";
 import { Recorder } from "~/simulator/core/Observer/Recorder";
 import { runBatchSimulation } from "~/simulator/SimulationService/BatchSimulation/BatchSimulation";
+import { InputBufferSampler } from "~/simulator/SimulationService/InteractiveSimulation/GameSystemHost/InputModule/InputBufferSampler";
+import { InputReplayer } from "~/simulator/SimulationService/InteractiveSimulation/GameSystemHost/InputModule/InputReplayer";
+import { InputWriter } from "~/simulator/SimulationService/InteractiveSimulation/InputWriter/InputWriter";
 import { ToramGameSystem } from "./GameSystem";
 import type { ToramInput } from "./Input/ToramInput";
 

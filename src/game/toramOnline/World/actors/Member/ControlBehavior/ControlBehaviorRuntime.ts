@@ -2,6 +2,7 @@ import { BehaviourTree } from "~/lib/mistreevous/BehaviourTree";
 import type { RootNodeDefinition } from "~/lib/mistreevous/BehaviourTreeDefinition";
 import type { BehaviourTreeOptions } from "~/lib/mistreevous/BehaviourTreeOptions";
 import { State } from "~/lib/mistreevous/State";
+import { ModifierType } from "~/runtime/AttributeContainer/AttributeContainerTypes";
 import { createExecutionContext } from "~/runtime/BehaviorTree/ExecutionContext";
 import type { MemberRuntime } from "../types";
 
@@ -47,6 +48,7 @@ export class ControlBehaviorRuntime {
 			memberName: this.context.name,
 			bindings: this.bindings,
 			agent,
+			agentGlobals: { ModifierType },
 			agentOwner: {
 				getContext: () => this.context,
 				getCurrentTimeMs: () => this.options.getCurrentTimeMs(),

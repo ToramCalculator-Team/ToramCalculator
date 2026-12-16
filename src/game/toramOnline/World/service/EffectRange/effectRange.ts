@@ -1,5 +1,5 @@
-import type { WorldObservable } from "../observable";
 import type { SpaceManager } from "../SpaceManager";
+import type { ToramActor } from "../ToramActor";
 import { resolvePositionSource, resolveTrajectory, type Trajectory, type TrajectoryAnchors } from "./trajectory";
 import type { EffectRange, Vec3 } from "./types";
 
@@ -53,8 +53,8 @@ export function queryDamageTargets(input: {
 	spaceManager: SpaceManager;
 	resolvedRange: ResolvedEffectRange;
 	sourceCampId: string;
-	lockedTarget?: WorldObservable | null;
-}): WorldObservable[] {
+	lockedTarget?: ToramActor | null;
+}): ToramActor[] {
 	const { resolvedRange } = input;
 	if (resolvedRange.shape.kind === "point") {
 		const target = input.lockedTarget;
@@ -62,7 +62,7 @@ export function queryDamageTargets(input: {
 	}
 	const options = {
 		aliveOnly: true,
-		filter: (observable: WorldObservable) => observable.campId !== input.sourceCampId,
+		filter: (observable: ToramActor) => observable.campId !== input.sourceCampId,
 	};
 	if (resolvedRange.shape.kind === "rect") {
 		return input.spaceManager.queryRectangle(

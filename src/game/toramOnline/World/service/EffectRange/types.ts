@@ -1,10 +1,4 @@
-import type { DamageRangeType } from "@db/schema/enums";
-
-export interface Vec3 {
-	x: number;
-	y: number;
-	z: number;
-}
+import type { Vec3 } from "../../types";
 
 export interface DamageRangeParams {
 	radius?: number;
@@ -30,5 +24,3 @@ export interface EffectRange {
 	yaw: number | "sourceToTarget";
 	trajectory?: import("./trajectory").TrajectoryTemplate;
 }
-
-export type DamageRange = DamageRangeType;

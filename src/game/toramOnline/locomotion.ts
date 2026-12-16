@@ -1,12 +1,5 @@
 /**
  * 玩家移动步态配置。
- *
- * 这是游戏设计层的共享常量，引擎层（速度计算）和渲染层（动画切换、相机偏移）都以此为基准，
- * 不应分散在输入层、引擎层或渲染层各自维护。
- *
- * 输入层（SceneInputController）输出归一化 intensity（0~1），
- * 引擎层将 intensity 映射到这里的速度值并叠加 buff/debuff，
- * 渲染层用 RUN_ANIMATION_THRESHOLD 把最终速度映射回步态动画。
  */
 const PLAYER_WALK_SPEED = 2.25;
 const PLAYER_RUN_SPEED = 4.5;

@@ -11,9 +11,7 @@
  * 静止区域的位置和生命周期由 Area 保存，不通过轨迹伪造。
  */
 
-import type { Vec3 } from "./types";
-
-export type { Vec3 } from "./types";
+import type { Vec3 } from "../../types";
 
 /** 作者侧位置来源。 */
 export type PositionSource =
